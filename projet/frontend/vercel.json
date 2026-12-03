@@ -3,6 +3,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "https://voxcore-api.158.220.99.241.sslip.io/api/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

@@ -49,7 +49,8 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   return res.json() as Promise<T>;
 }
 
-const wsBase = () => `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`;
+/** En prod (Vercel), le proxy HTTP ne relaie pas les WebSocket : on vise l'API directement. */
+const wsBase = () => (import.meta.env.VITE_WS_BASE || `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`).replace(/\/$/, "");
 export const wsStudioUrl = (token: string) => `${wsBase()}/ws/call?token=${encodeURIComponent(token)}`;
 export const wsPublicUrl = (slug: string) => `${wsBase()}/ws/public/${encodeURIComponent(slug)}`;
 /** Absolute shareable URL of a call link. */
