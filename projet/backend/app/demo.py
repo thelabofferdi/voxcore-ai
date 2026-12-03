@@ -60,11 +60,15 @@ async def _fill_calls_inner(db: Session, tenant, links: list, n_calls: int, seed
     index, conf, tdict = load_index(db, tenant.id), agent_cfg(db, tenant.id), tenant_dict(tenant)
     now = datetime.now(timezone.utc)
     weights = [w for w, _ in SCENARIOS]
+    used_names: set[str] = set()
     for _ in range(n_calls):
         when = _when(rng, now)
         clock_state = {"t": when}
         lines = rng.choices(SCENARIOS, weights)[0][1]
         name = f"{rng.choice(FIRST)} {rng.choice(LAST)}"
+        while name in used_names:
+            name = f"{rng.choice(FIRST)} {rng.choice(LAST)}"
+        used_names.add(name)
         phone = "01 97 " + " ".join(f"{rng.randint(0, 99):02d}" for _ in range(3))
         budget = f"{rng.choice([100, 150, 200, 250, 300, 400]) * 1000:,}".replace(",", " ")
         link = rng.choices(links, [5, 3, 2][: len(links)])[0] if links else None
