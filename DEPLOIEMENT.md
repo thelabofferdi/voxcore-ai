@@ -40,3 +40,15 @@ A  voxcore.enarilab.xyz  →  158.220.99.241   (DNS only, nuage gris)
 Puis ajouter le domaine dans Dokploy (port 8000, HTTPS Let's Encrypt). Le
 `CORS` n'est nécessaire que si le front est servi depuis ce domaine **sans**
 la réécriture Vercel.
+
+## Domaine retenu
+
+Le front **reste sur le domaine Vercel actuel** :
+
+**https://voxcore-demo.vercel.app**
+
+Aucun domaine personnalisé ne sera attaché au front. Les liens d'appel
+partagés, les redirections d'authentification et les WebSockets utilisent donc
+cette origine. Le DNS `voxcore.enarilab.xyz` ci-dessous est **purement
+optionnel** et ne concerne que l'API (cosmétique) ; l'API fonctionne déjà en
+HTTPS sur son domaine `sslip.io`.
