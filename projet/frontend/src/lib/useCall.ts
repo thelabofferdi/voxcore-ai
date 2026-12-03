@@ -1,0 +1,366 @@
+/**
+ * One hook for every live call surface: the in-app studio (authenticated, shows sources/flags) and the public
+ * call link (anonymous, sees only what a caller should see).
+ *
+ * Voice: when RodiumAi is configured (VOXCORE_RODIUM_API_KEY), STT and TTS go through the server
+ * (/v1/audio/transcriptions, /v1/audio/speech) — real models; otherwise the browser's Web Speech API
+ * is used as a fallback, so a call always works. The server owns every decision either way.
+ *
+ *   const call = useCall({ mode: "public", slug })        // /appel/:slug
+ *   const call = useCall({ mode: "studio", token })       // in-app test
+ *   call.start({ callerName })  → phase: ringing → live → ended
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, sttBlob, ttsBlob, voiceCaps, wsPublicUrl, wsStudioUrl } from "./api";
+import type { Agent, Call, Source, VoiceCaps } from "./types";
+
+export type CallPhase = "idle" | "ringing" | "connecting" | "live" | "ended";
+export type Msg = { id: number; role: "agent" | "caller"; text: string; sources?: Source[]; flag?: string | null; action?: string; latency?: number; mode?: string; interrupted?: boolean };
+export type Handoff = { number: string; reason?: string; context?: string };
+export type PublicResult = { outcome?: string; callback?: boolean } | null;
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const SR: any = typeof window !== "undefined" ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition : null;
+export const speechSupported = !!SR;
+const RATE: Record<string, number> = { lent: 0.85, naturel: 1, rapide: 1.18 };
+
+function frVoice(): SpeechSynthesisVoice | undefined {
+  const vs = window.speechSynthesis?.getVoices() ?? [];
+  return vs.find((v) => v.lang.toLowerCase().startsWith("fr") && /google|natural|online/i.test(v.name)) ?? vs.find((v) => v.lang.toLowerCase().startsWith("fr"));
+}
+
+/** Classic two-burst ringback, synthesised (no audio file). Resolves when finished. */
+export function playRingback(): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      const AC = window.AudioContext || (window as any).webkitAudioContext;
+      const ctx = new AC();
+      const t0 = ctx.currentTime + 0.05;
+      [0, 1.5].forEach((off) => {
+        for (const f of [425, 450]) {
+          const o = ctx.createOscillator();
+          const g = ctx.createGain();
+          o.frequency.value = f;
+          g.gain.setValueAtTime(0, t0 + off);
+          g.gain.linearRampToValueAtTime(0.035, t0 + off + 0.05);
+          g.gain.setValueAtTime(0.035, t0 + off + 1.1);
+          g.gain.linearRampToValueAtTime(0, t0 + off + 1.2);
+          o.connect(g).connect(ctx.destination);
+          o.start(t0 + off);
+          o.stop(t0 + off + 1.25);
+        }
+      });
+      setTimeout(() => { ctx.close(); resolve(); }, 2900);
+    } catch {
+      setTimeout(resolve, 1800);
+    }
+  });
+}
+
+export function useCall(opts: { mode: "studio"; token: string } | { mode: "public"; slug: string; ring?: boolean }) {
+  const [phase, setPhase] = useState<CallPhase>("idle");
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [agent, setAgent] = useState<Pick<Agent, "agent_name" | "rate"> | null>(null);
+  const [secs, setSecs] = useState(0);
+  const [mic, setMic] = useState(false);
+  const [voiceOn, setVoiceOn] = useState(true);
+  const [barge, setBarge] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [thinking, setThinking] = useState(false);
+  const [interim, setInterim] = useState("");
+  const [err, setErr] = useState("");
+  const [handoff, setHandoff] = useState<Handoff | null>(null);
+  const [summary, setSummary] = useState<Call | null>(null); // studio only
+  const [result, setResult] = useState<PublicResult>(null); // public only
+  const [srvVoice, setSrvVoice] = useState(false); // RodiumAi STT/TTS wired
+
+  const ws = useRef<WebSocket | null>(null);
+  const rec = useRef<any>(null);
+  const capsRef = useRef<VoiceCaps | null>(null);
+  const mrRef = useRef<MediaRecorder | null>(null);
+  const mrChunks = useRef<Blob[]>([]);
+  const mrStream = useRef<MediaStream | null>(null);
+  const vadRef = useRef<number | undefined>(undefined);
+  const vadCtxRef = useRef<AudioContext | null>(null);
+  const srvAudio = useRef<HTMLAudioElement | null>(null);
+  const micRef = useRef(false);
+  const speakingRef = useRef(false);
+  const bargeRef = useRef(false);
+  const voiceRef = useRef(true);
+  const rateRef = useRef("naturel");
+  const phaseRef = useRef<CallPhase>("idle");
+  const endAfterSpeech = useRef(false);
+  const id = useRef(0);
+  const startedAt = useRef(0);
+  const lastUtt = useRef<SpeechSynthesisUtterance | null>(null);
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
+
+  const setPh = (p: CallPhase) => { phaseRef.current = p; setPhase(p); };
+  useEffect(() => void (micRef.current = mic), [mic]);
+  useEffect(() => void (bargeRef.current = barge), [barge]);
+  useEffect(() => void (voiceRef.current = voiceOn), [voiceOn]);
+  useEffect(() => {
+    if (phase !== "live") return;
+    const t = setInterval(() => setSecs(Math.floor((Date.now() - startedAt.current) / 1000)), 500);
+    return () => clearInterval(t);
+  }, [phase]);
+
+  const send = useCallback((o: object) => ws.current?.readyState === WebSocket.OPEN && ws.current.send(JSON.stringify(o)), []);
+  const publicSlug = () => (optsRef.current.mode === "public" ? optsRef.current.slug : undefined);
+  const stopVad = useCallback(() => {
+    if (vadRef.current) { window.clearInterval(vadRef.current); vadRef.current = undefined; }
+    if (vadCtxRef.current) { vadCtxRef.current.close().catch(() => {}); vadCtxRef.current = null; }
+  }, []);
+
+  const stopRec = useCallback(() => {
+    stopVad();
+    try { rec.current?.abort(); } catch { /* already stopped */ }
+    rec.current = null;
+    const mr = mrRef.current;
+    if (mr && mr.state !== "inactive") { try { mr.stop(); } catch { /* noop */ } }
+    mrStream.current?.getTracks().forEach((t) => t.stop());
+    mrStream.current = null; mrRef.current = null;
+    setInterim("");
+  }, [stopVad]);
+
+  const hangUp = useCallback(() => {
+    micRef.current = false; setMic(false); stopRec();
+    window.speechSynthesis?.cancel(); srvAudio.current?.pause(); srvAudio.current = null;
+    speakingRef.current = false; setSpeaking(false);
+    if (ws.current?.readyState === WebSocket.OPEN) send({ type: "end" });
+    else if (phaseRef.current === "ringing" || phaseRef.current === "connecting") { ws.current?.close(); setPh("idle"); }
+  }, [send, stopRec]);
+
+  const userSays = useCallback((t: string) => {
+    const clean = t.trim();
+    if (!clean || phaseRef.current !== "live") return;
+    setMsgs((m) => [...m, { id: ++id.current, role: "caller", text: clean }]);
+    setThinking(true);
+    send({ type: "user", text: clean });
+  }, [send]);
+
+  const startRec = useCallback(() => {
+    if (!micRef.current) return;
+    // Server voice (Deepgram/RodiumAi STT) preferred when available: MediaRecorder -> /v1/listen.
+    if (capsRef.current?.stt && typeof MediaRecorder !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+      if (mrRef.current) return;
+      navigator.mediaDevices
+        .getUserMedia({ audio: true })
+        .then((stream) => {
+          if (!micRef.current) { stream.getTracks().forEach((t) => t.stop()); return; }
+          mrStream.current = stream;
+
+          // One MediaRecorder per utterance: the VAD below stops it at end-of-speech, onstop uploads
+          // the slice to the STT endpoint, then a fresh recorder starts (MediaRecorder can't restart).
+          function startServerMr() {
+            const s = mrStream.current;
+            if (!s || !micRef.current) return;
+            mrChunks.current = [];
+            const mr = new MediaRecorder(s);
+            mr.ondataavailable = (e) => { if (e.data.size) mrChunks.current.push(e.data); };
+            mr.onstop = async () => {
+              const blob = new Blob(mrChunks.current, { type: mr.mimeType || "audio/webm" });
+              mrChunks.current = [];
+              mrRef.current = null;
+              if (!blob.size || phaseRef.current !== "live") return;
+              try {
+                const text = await sttBlob(blob, publicSlug());
+                if (text) userSays(text);
+              } catch {
+                // Server STT down: latch it off for the rest of the call and fall back to the
+                // browser's Web Speech recognition instead of losing voice input.
+                if (capsRef.current) capsRef.current = { ...capsRef.current, stt: false };
+                setSrvVoice(!!(capsRef.current?.stt || capsRef.current?.tts));
+                stopVad();
+                if (SR && micRef.current && phaseRef.current === "live") startRec();
+                else setErr("La reconnaissance vocale est indisponible : écrivez votre message.");
+                return;
+              }
+              if (micRef.current && phaseRef.current === "live" && mrStream.current && !speakingRef.current) startServerMr();
+            };
+            mrRef.current = mr;
+            mr.start(400);
+          }
+
+          // Simple VAD: cut the current slice after ~1.3 s of silence once speech was heard
+          // (or after 9 s of continuous audio), so user speech is uploaded without waiting for the agent.
+          function startVad(s: MediaStream) {
+            stopVad();
+            try {
+              const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+              const ctx: AudioContext = new Ctx();
+              vadCtxRef.current = ctx;
+              const an = ctx.createAnalyser();
+              an.fftSize = 512;
+              ctx.createMediaStreamSource(s).connect(an);
+              const buf = new Float32Array(an.fftSize);
+              let voiced = false, lastVoice = 0, segStart = performance.now();
+              vadRef.current = window.setInterval(() => {
+                an.getFloatTimeDomainData(buf);
+                let sum = 0;
+                for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+                const rms = Math.sqrt(sum / buf.length);
+                const now = performance.now();
+                if (rms > 0.02) { voiced = true; lastVoice = now; }
+                const mr = mrRef.current;
+                if (mr && mr.state !== "inactive" && ((voiced && now - lastVoice > 1300) || now - segStart > 9000)) {
+                  segStart = now; voiced = false;
+                  try { mr.stop(); } catch { /* noop */ }
+                }
+              }, 250);
+            } catch { /* VAD is best-effort; slices still upload on agent speech */ }
+          }
+
+          startServerMr();
+          startVad(stream);
+        })
+        .catch(() => setErr("Accès au micro refusé. Autorisez-le dans le navigateur, ou écrivez votre message."));
+      return;
+    }
+    if (!SR || rec.current) return;
+    const r = new SR();
+    r.lang = "fr-FR"; r.interimResults = true; r.continuous = false;
+    r.onspeechstart = () => {
+      if (speakingRef.current && bargeRef.current) {
+        window.speechSynthesis.cancel(); speakingRef.current = false; setSpeaking(false);
+        setMsgs((m) => m.map((x, i) => (i === m.length - 1 && x.role === "agent" ? { ...x, interrupted: true } : x)));
+        send({ type: "barge_in" });
+      }
+    };
+    r.onresult = (e: any) => {
+      let fin = "", tmp = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) (e.results[i].isFinal ? (fin += e.results[i][0].transcript) : (tmp += e.results[i][0].transcript));
+      setInterim(tmp);
+      if (fin) { setInterim(""); userSays(fin); }
+    };
+    r.onerror = (e: any) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") { setErr("Accès au micro refusé. Autorisez-le dans le navigateur, ou écrivez votre message."); micRef.current = false; setMic(false); }
+    };
+    r.onend = () => {
+      rec.current = null; setInterim("");
+      if (micRef.current && phaseRef.current === "live" && (!speakingRef.current || bargeRef.current)) setTimeout(startRec, 150);
+    };
+    rec.current = r;
+    try { r.start(); } catch { rec.current = null; }
+  }, [send, userSays]);
+
+  const speak = useCallback((t: string, then?: () => void) => {
+    if (!voiceRef.current) { then?.(); return; }
+    // Server voice (RodiumAi TTS) preferred when available; browser Web Speech as fallback.
+    if (capsRef.current?.tts) {
+      ttsBlob(t, publicSlug()).then((blob) => {
+        if (!blob || !voiceRef.current) { if (!blob) speakFallback(t, then); else then?.(); return; }
+        try {
+          srvAudio.current?.pause();
+          const a = new Audio(URL.createObjectURL(blob));
+          srvAudio.current = a;
+          speakingRef.current = true; setSpeaking(true); if (!bargeRef.current) stopRec();
+          const done = () => {
+            if (srvAudio.current !== a) return;
+            speakingRef.current = false; setSpeaking(false);
+            then?.();
+            if (micRef.current && phaseRef.current === "live") startRec();
+          };
+          a.onended = done; a.onerror = done;
+          a.play().catch(() => done());
+        } catch {
+          speakFallback(t, then);
+        }
+      });
+      return;
+    }
+    speakFallback(t, then);
+  }, [startRec, stopRec]);
+
+  const speakFallback = useCallback((t: string, then?: () => void) => {
+    const synth = window.speechSynthesis;
+    if (!synth) { then?.(); return; }
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(t);
+    lastUtt.current = u;
+    u.lang = "fr-FR"; u.rate = RATE[rateRef.current] ?? 1;
+    const v = frVoice(); if (v) u.voice = v;
+    u.onstart = () => { speakingRef.current = true; setSpeaking(true); if (!bargeRef.current) stopRec(); };
+    const done = () => {
+      if (lastUtt.current !== u) return;
+      if (!speakingRef.current && !endAfterSpeech.current) return;
+      speakingRef.current = false; setSpeaking(false);
+      then?.();
+      if (micRef.current && phaseRef.current === "live") startRec();
+    };
+    u.onend = done; u.onerror = done;
+    synth.speak(u);
+  }, [startRec, stopRec]);
+
+  const start = useCallback(async (o: { callerName?: string } = {}) => {
+    setErr(""); setMsgs([]); setSummary(null); setResult(null); setHandoff(null); setSecs(0); endAfterSpeech.current = false;
+    capsRef.current = (await voiceCaps())?.voice ?? null; // RodiumAi voice wired?
+    setSrvVoice(!!(capsRef.current?.stt || capsRef.current?.tts));
+    const cur = optsRef.current;
+    try {
+      if (cur.mode === "studio") {
+        const a = await api<Agent>("/agent");
+        setAgent({ agent_name: a.agent_name, rate: a.rate }); rateRef.current = a.rate;
+      } else {
+        const info = await api<{ agent_name: string; available: boolean; reason: string | null }>(`/public/call/${cur.slug}`, { auth: false });
+        if (!info.available) { setErr(info.reason || "Ce lien n'est pas disponible."); return; }
+        setAgent({ agent_name: info.agent_name, rate: "naturel" });
+      }
+    } catch (e) { setErr((e as Error).message); return; }
+    if (cur.mode === "public" && cur.ring !== false) {
+      setPh("ringing");
+      await playRingback();
+      if (phaseRef.current !== "ringing") return; // caller hung up while it was ringing
+    }
+    setPh("connecting");
+    const sock = new WebSocket(cur.mode === "studio" ? wsStudioUrl(cur.token) : wsPublicUrl(cur.slug));
+    ws.current = sock;
+    sock.onopen = () => send({ type: "start", ...(o.callerName ? { caller_name: o.callerName } : {}) });
+    sock.onerror = () => { setErr("Connexion impossible pour le moment."); setPh("idle"); };
+    sock.onclose = () => {
+      if (phaseRef.current === "connecting") { setErr("Cet appel n'a pas pu aboutir (lien indisponible ou trop d'appels en cours)."); setPh("idle"); }
+      else if (phaseRef.current === "live") { setErr("La connexion a été interrompue."); setPh("ended"); stopRec(); window.speechSynthesis?.cancel(); srvAudio.current?.pause(); }
+    };
+    sock.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.type === "ready") {
+        startedAt.current = Date.now(); setPh("live");
+        setMsgs([{ id: ++id.current, role: "agent", text: m.greeting }]);
+        speak(m.greeting);
+        if (SR || capsRef.current?.stt) { setMic(true); micRef.current = true; if (!voiceRef.current) startRec(); }
+      } else if (m.type === "agent") {
+        setThinking(false);
+        setMsgs((x) => [...x, { id: ++id.current, role: "agent", text: m.text, sources: m.sources, flag: m.flag, action: m.action, latency: m.latency_ms, mode: m.mode }]);
+        if (m.end) endAfterSpeech.current = true;
+        speak(m.text, () => { if (endAfterSpeech.current) hangUp(); });
+        if (m.end && !voiceRef.current) setTimeout(hangUp, 2500);
+      } else if (m.type === "handoff") {
+        setHandoff({ number: m.number, reason: m.reason, context: m.context });
+      } else if (m.type === "summary") {
+        if (m.call) setSummary(m.call.id ? m.call : null);
+        if (m.result !== undefined) setResult(m.result);
+        setPh("ended"); sock.close();
+      } else if (m.type === "timeout") {
+        setErr("La durée maximale d'un appel est atteinte."); hangUp();
+      }
+    };
+  }, [hangUp, send, speak, startRec, stopRec]);
+
+  useEffect(() => () => {
+    micRef.current = false; phaseRef.current = "ended";
+    try { rec.current?.abort(); } catch { /* noop */ }
+    mrStream.current?.getTracks().forEach((t) => t.stop());
+    window.speechSynthesis?.cancel(); srvAudio.current?.pause(); ws.current?.close();
+  }, []);
+
+  const toggleMic = () => {
+    if (mic) { setMic(false); micRef.current = false; stopRec(); }
+    else { setMic(true); micRef.current = true; if (!speakingRef.current || bargeRef.current) startRec(); }
+  };
+  const sendText = (t: string) => { window.speechSynthesis?.cancel(); speakingRef.current = false; setSpeaking(false); userSays(t); };
+  const muteVoice = (on: boolean) => { setVoiceOn(on); if (!on) { window.speechSynthesis?.cancel(); setSpeaking(false); speakingRef.current = false; } };
+
+  const orb = speaking ? "speaking" : thinking ? "thinking" : phase === "live" ? (mic ? "listening" : "idle") : phase === "ringing" || phase === "connecting" ? "thinking" : "off";
+  return { phase, msgs, agent, secs, mic, voiceOn, barge, speaking, thinking, interim, err, handoff, summary, result, srvVoice, orb: orb as import("../ui").OrbState, speechSupported: !!SR, start, hangUp, sendText, toggleMic, setVoiceOn: muteVoice, setBarge };
+}

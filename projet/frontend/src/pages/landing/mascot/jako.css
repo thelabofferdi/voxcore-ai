@@ -1,0 +1,67 @@
+/* Jako — mood system. Every selector is scoped under .jk. Transform-box makes SVG groups rotate around their own centre. */
+.jk { overflow: visible; display: block; }
+.jk * { transform-box: fill-box; }
+.jk-sound, .jk-listen, .jk-think, .jk-zz, .jk-spark, .jk-closed, .jk-mouth { opacity: 0; transition: opacity .3s; }
+.jk-closed-happy, .jk-closed-sleep { opacity: 0; }
+.jk-lid { transform-origin: 50% 50%; transform: scaleY(0); animation: jk-blink 5.2s var(--jk-d, 0s) infinite; }
+.jk-head { transform-origin: 50% 90%; transition: transform .6s cubic-bezier(.22, 1, .36, 1); }
+.jk-bob { animation: jk-bob 3.4s ease-in-out var(--jk-d, 0s) infinite; transform-origin: 50% 100%; }
+.jk-tail { transform-origin: 50% 0%; animation: jk-tail 4.6s ease-in-out infinite; }
+.jk-jaw { transform-origin: 50% 0%; transition: transform .2s; }
+.jk-pupil { transition: transform .4s cubic-bezier(.22, 1, .36, 1); }
+.jk-wing-r { transform-origin: 20% 10%; transition: transform .5s cubic-bezier(.22, 1, .36, 1); }
+.jk-wing-l { transform-origin: 80% 10%; }
+
+.jk[data-mood="speaking"] .jk-sound { opacity: 1; }
+.jk[data-mood="speaking"] .jk-sound path { animation: jk-sound 1s ease-in-out infinite; }
+.jk[data-mood="speaking"] .jk-sound path:nth-child(2) { animation-delay: .2s; }
+.jk[data-mood="speaking"] .jk-mouth { opacity: 1; }
+.jk[data-mood="speaking"] .jk-jaw { animation: jk-talk .38s ease-in-out infinite; }
+.jk[data-mood="speaking"] .jk-head { transform: rotate(3deg); }
+
+.jk[data-mood="listening"] .jk-listen { opacity: 1; }
+.jk[data-mood="listening"] .jk-listen path { animation: jk-listen 1.2s ease-in-out infinite; transform-origin: 50% 50%; }
+.jk[data-mood="listening"] .jk-listen path:nth-child(2) { animation-delay: .15s; }
+.jk[data-mood="listening"] .jk-listen path:nth-child(3) { animation-delay: .3s; }
+.jk[data-mood="listening"] .jk-head { transform: rotate(-6deg) translateX(-4px); }
+.jk[data-mood="listening"] .jk-pupil { transform: scale(1.12); }
+
+.jk[data-mood="thinking"] .jk-think { opacity: 1; }
+.jk[data-mood="thinking"] .jk-dot { animation: jk-dots 1.2s infinite; }
+.jk[data-mood="thinking"] .jk-dot.d2 { animation-delay: .2s; }
+.jk[data-mood="thinking"] .jk-dot.d3 { animation-delay: .4s; }
+.jk[data-mood="thinking"] .jk-pupil { transform: translate(5px, -6px); }
+.jk[data-mood="thinking"] .jk-head { transform: rotate(5deg); }
+
+.jk[data-mood="sleeping"] .jk-zz { opacity: 1; }
+.jk[data-mood="sleeping"] .jk-zz text { animation: jk-z 3s ease-in-out infinite; }
+.jk[data-mood="sleeping"] .jk-zz .z2 { animation-delay: .6s; }
+.jk[data-mood="sleeping"] .jk-zz .z3 { animation-delay: 1.2s; }
+.jk[data-mood="sleeping"] .jk-eye, .jk[data-mood="sleeping"] .jk-lid { opacity: 0; animation: none; }
+.jk[data-mood="sleeping"] .jk-closed, .jk[data-mood="sleeping"] .jk-closed-sleep { opacity: 1; }
+.jk[data-mood="sleeping"] .jk-head { transform: rotate(-8deg) translateY(10px); }
+.jk[data-mood="sleeping"] .jk-bob { animation-duration: 6s; }
+
+.jk[data-mood="happy"] .jk-spark, .jk[data-mood="happy"] .jk-sound { opacity: 1; }
+.jk[data-mood="happy"] .jk-sound { display: none; }
+.jk[data-mood="happy"] .jk-spark path { animation: jk-twinkle 1.6s ease-in-out infinite; transform-origin: 50% 50%; }
+.jk[data-mood="happy"] .jk-spark path:nth-child(2) { animation-delay: .5s; }
+.jk[data-mood="happy"] .jk-eye, .jk[data-mood="happy"] .jk-lid { opacity: 0; animation: none; }
+.jk[data-mood="happy"] .jk-closed, .jk[data-mood="happy"] .jk-closed-happy { opacity: 1; }
+.jk[data-mood="happy"] .jk-wing-r { transform: rotate(-24deg); animation: jk-wave 1.1s ease-in-out infinite; }
+.jk[data-mood="happy"] .jk-mouth { opacity: 1; }
+.jk[data-mood="happy"] .jk-jaw { transform: translateY(6px); }
+.jk[data-mood="alert"] .jk-pupil { transform: scale(.82); }
+.jk[data-mood="alert"] .jk-head { transform: translateY(-6px); }
+
+@keyframes jk-blink { 0%, 93%, 100% { transform: scaleY(0); } 96% { transform: scaleY(1); } }
+@keyframes jk-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes jk-tail { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(3deg); } }
+@keyframes jk-talk { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(9px); } }
+@keyframes jk-sound { 0%, 100% { opacity: .25; transform: translateX(0); } 50% { opacity: 1; transform: translateX(5px); } }
+@keyframes jk-listen { 0%, 100% { transform: scaleY(.6); opacity: .45; } 50% { transform: scaleY(1.15); opacity: 1; } }
+@keyframes jk-dots { 0%, 100% { opacity: .2; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-4px); } }
+@keyframes jk-z { 0% { opacity: 0; transform: translate(0, 12px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translate(10px, -14px); } }
+@keyframes jk-twinkle { 0%, 100% { transform: scale(.7) rotate(0); opacity: .6; } 50% { transform: scale(1.15) rotate(20deg); opacity: 1; } }
+@keyframes jk-wave { 0%, 100% { transform: rotate(-24deg); } 50% { transform: rotate(-38deg); } }
+@media (prefers-reduced-motion: reduce) { .jk *, .jk { animation: none !important; } }

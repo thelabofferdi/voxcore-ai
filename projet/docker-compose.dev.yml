@@ -1,0 +1,33 @@
+# Environnement de travail complet, sans rien installer sur votre machine (seulement Docker) :
+#   docker compose -f docker-compose.dev.yml up
+#   → application (front, rechargement à chaud) : http://localhost:5173      → API : http://localhost:8000/docs
+#   → tests : docker compose -f docker-compose.dev.yml run --rm api pytest -q
+#   → build de prod du front : docker compose -f docker-compose.dev.yml run --rm web npm run build
+services:
+  api:
+    image: voxcore-dev-api:latest
+    build: { context: ./backend, dockerfile: Dockerfile.dev }
+    user: root
+    environment:
+      VOXCORE_SECRET_KEY: dev-only-change-me
+      VOXCORE_RODIUM_API_BASE: ${VOXCORE_RODIUM_API_BASE:-https://api.rodiumai.io/v1}
+      VOXCORE_RODIUM_API_KEY: ${VOXCORE_RODIUM_API_KEY:-}
+      VOXCORE_FETCH_PROXY: ${VOXCORE_FETCH_PROXY:-}
+      VOXCORE_DEEPGRAM_API_KEY: ${VOXCORE_DEEPGRAM_API_KEY:-}
+      VOXCORE_DEEPGRAM_API_BASE: ${VOXCORE_DEEPGRAM_API_BASE:-https://api.deepgram.com}
+      VOXCORE_MODEL_ESCALATION: ${VOXCORE_MODEL_ESCALATION:-}
+    ports: ["8000:8000"]
+    volumes:
+      - ./backend:/srv
+      - devdata:/data
+  web:
+    image: voxcore-dev-web:latest
+    build: { context: ./frontend, dockerfile: Dockerfile.dev }
+    depends_on: [api]
+    ports: ["5173:5173"]
+    volumes:
+      - ./frontend:/app
+      - web_node_modules:/app/node_modules
+volumes:
+  devdata:
+  web_node_modules:

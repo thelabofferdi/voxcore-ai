@@ -1,0 +1,19 @@
+# Landing « Jako » (v3)
+
+## Parti pris
+- **Mascotte : Jako**, un perroquet gris du Gabon en casque violet. Raison : un perroquet répète ce qu'il a entendu, c'est exactement la garantie du produit (« il ne dit que ce qu'il a appris de vos documents »). Dessiné en SVG pur (`landing/mascot/Jako.tsx`), 7 humeurs (idle, speaking, listening, thinking, sleeping, happy, alert), planche sur `/mascotte`. Il porte le logo VoxCore en broche.
+- **Style tiré de la collection `ln-dev7/landing-pages`** (le modèle le plus proche : *Murmur*, une réceptionniste IA) : grand titre avec un mot accentué (rouge, graisse 800), pastille d'état, puces flottantes autour du visuel, console produit sous le hero, une section sombre pour le contraste, FAQ en fil de messages. Rien n'est copié : ni le code, ni les textes, ni la palette.
+- **Polices** : Bricolage Grotesque (titres, 700/800) + Geist (texte), les mêmes que MemoPli (lab 008) — même famille visuelle entre les produits. Embarquées (`@fontsource`). L'espace client utilise la même paire ; Bricolage n'ayant pas d'italique, l'ancien accent DM Serif italique est devenu une graisse 800 colorée.
+- **Palette** : papier chaud `#FAF6EE`, encre `#171C2B`, rouge de la queue du perroquet `#E83A22` (accent), violet `#5B3DF5` (casque, voix), soleil `#FFC93C`, menthe `#0E9C86`, nuit `#12142A`.
+
+## Composants Rare UI utilisés (https://rareui.com, MIT + Commons Clause + attribution)
+`gooey-nav` (navigation), `fluid-orb` (halo WebGL du hero), `ai-status` + `streaming-response` (Jako qui consulte puis répond), `animated-counter` (chiffres du problème), `step-player` (les 4 étapes), `folder-component` + `gravity-letters` (mémoire et formats), `web-search` (réponse avec sources citées), `faq` (fil de messages). `voice-note` n'est plus utilisé : la landing ne fait écouter aucun audio (aucun enregistrement n'existe), la console montre une onde statique et la transcription. Les fichiers sont copiés dans `landing/rare/` (principe shadcn : on possède le code). Adaptations : `next/link` et `usePathname` remplacés, un type de référence corrigé, un gris de navigation assombri pour le contraste. **L'attribution est affichée dans le pied de page.** La licence interdit de revendre les composants eux-mêmes, pas de les utiliser dans un produit.
+
+## Cadrage (système de mise en page, `landing/lp.css`)
+Unité 8 px · conteneur 1200 px + gouttières 32 (24 ≤1100, 20 ≤760) · grille 12 colonnes, gouttière 24 (colonne = 78 px) · rythme de section 128 / 96 / 72 · en-tête de section : pastille 32 px → 24 → titre → 20 → texte → 64 → contenu · cartes : rayon 32, marge 32 · boutons 56 (48) · barre de navigation 64 px à 16 px du haut · en-tête de section : texte sur 8 colonnes, Jako et sa bulle sur 4, au même endroit dans chaque section.
+**Vérification automatique** (`?grille=1` affiche les 12 colonnes ; un script mesure le DOM) à 1440 px : 55 contrôles, tous exacts, dont : bord gauche de chaque section = 120 px, rythme des en-têtes (32/24/20/64) dans les 5 sections, largeurs des blocs = 4, 5, 7 ou 8 colonnes à 1 px près, hauteurs égales des cartes d'une même rangée, aucun texte sous 12,5 px, aucun défilement horizontal à 1440, 1024, 768 et 390 px. Depuis cette mesure, la rangée « Fonctionnement » porte **quatre** cartes (une par étape de la prise en main) et se replie en 2 colonnes à 1100 px, 1 colonne à 760 px : les contrôles ci-dessus n'ont pas été rejoués sur cette rangée.
+
+## Limites
+- Les noms, appels et chiffres de la console et de la bibliothèque sont des exemples (indiqués « exemple illustratif »).
+- Les animations (orbe, notes vocales, compteurs) sont lues dans un navigateur réel ; le micro de la démo n'a pas été testé (pas d'audio ici).
+- Node 22 officiel est nécessaire pour construire (Tailwind 4 et les binaires natifs ne chargent pas sur le Node statique de la sandbox) ; l'image Docker utilise `node:22-alpine`.

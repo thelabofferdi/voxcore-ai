@@ -1,0 +1,19 @@
+# Archives Docker trop lourdes pour GitHub (>100 Mo)
+images/*.tar.gz
+*.tar.gz
+
+# Secrets / artefacts locaux
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+node_modules/
+dist/
+.vercel/
+.venv/
+__pycache__/
+.pytest_cache/
+backend/data/
+.DS_Store

@@ -1,0 +1,31 @@
+.uz-drop { border: 2px dashed var(--line-strong); border-radius: var(--r-xl); padding: 34px 24px; text-align: center; background: var(--surface); position: relative; overflow: hidden; transition: border-color .25s, background .25s, transform .25s var(--ease); }
+.uz-drop::before { content: ""; position: absolute; inset: 0; background: var(--aura-soft); opacity: 0; transition: opacity .3s; }
+.uz-drop.over { border-color: var(--primary-2); transform: scale(1.01); }
+.uz-drop.over::before { opacity: 1; }
+.uz-drop > * { position: relative; }
+.uz-ic { width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 22px; background: var(--primary-soft); color: var(--primary-text); display: grid; place-items: center; }
+.uz-drop h3 { font-size: 20px; }
+.uz-drop p { color: var(--text-3); margin: 6px auto 18px; max-width: 520px; }
+.uz-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.uz-formats { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 18px; }
+.uz-fmt { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 99px; background: var(--bg-2); font-size: 12.5px; color: var(--text-2); font-weight: 550; }
+.uz-fmt i { width: 8px; height: 8px; border-radius: 50%; }
+.uz-compact .uz-drop { padding: 22px 18px; }
+.uz-compact .uz-ic { width: 48px; height: 48px; border-radius: 16px; margin-bottom: 8px; }
+.uz-panel { margin-top: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.uz-lanes { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.uz-lane { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); animation: rise .3s var(--ease); }
+.uz-lane.fail { border-color: var(--danger); background: var(--danger-soft); }
+.uz-lane-ic { width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; }
+.uz-lane b { display: block; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uz-lane small { display: block; }
+.uz-dots { display: flex; gap: 4px; margin-top: 8px; }
+.uz-dots i { height: 5px; flex: 1; border-radius: 4px; background: var(--line); transition: background .3s; }
+.uz-dots i.done { background: var(--aura); }
+.uz-dots i.run { background: var(--primary-2); animation: uz-blink .8s ease-in-out infinite; }
+.uz-dots i.skip { background: var(--line-strong); opacity: .5; }
+.uz-dots i.fail { background: var(--danger); }
+@keyframes uz-blink { 50% { opacity: .35; } }
+.uz-modal { position: fixed; z-index: 90; inset: 4vh max(12px, 3vw); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow-2); padding: 18px; overflow: auto; animation: rise .35s var(--ease); }
+.uz-modal-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font: 650 18px var(--font-display); }
+@media (max-width: 760px) { .uz-lane { grid-template-columns: auto 1fr; } .uz-lane > div:last-child { grid-column: 1 / -1; } }

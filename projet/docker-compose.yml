@@ -1,0 +1,45 @@
+# 1 VPS (2 vCPU / 4 Go) : Caddy + FastAPI + PostgreSQL 16
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: voxcore
+      POSTGRES_USER: voxcore
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voxcore"]
+      interval: 5s
+      retries: 10
+
+  api:
+    image: voxcore-api:latest
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      VOXCORE_DATABASE_URL: postgresql+psycopg://voxcore:${POSTGRES_PASSWORD}@db:5432/voxcore
+      VOXCORE_SECRET_KEY: ${VOXCORE_SECRET_KEY:?set VOXCORE_SECRET_KEY in .env}
+      VOXCORE_RODIUM_API_BASE: ${VOXCORE_RODIUM_API_BASE:-https://api.rodiumai.io/v1}
+      VOXCORE_RODIUM_API_KEY: ${VOXCORE_RODIUM_API_KEY:-}
+      VOXCORE_MODEL_ESCALATION: ${VOXCORE_MODEL_ESCALATION:-}
+      VOXCORE_STATIC_DIR: /nonexistent   # Caddy serves the SPA, not FastAPI
+      VOXCORE_CORS_ORIGINS: ""
+    volumes: [uploads:/data]
+
+  web:
+    image: voxcore-web:latest
+    build: ./frontend
+    restart: unless-stopped
+    depends_on: [api]
+    ports: ["${VOXCORE_HTTP_PORT:-80}:80", "443:443"]
+    environment:
+      VOXCORE_DOMAIN: ${VOXCORE_DOMAIN:-:80}
+    volumes: [caddy_data:/data]
+
+volumes:
+  uploads:
+  pgdata:
+  caddy_data:

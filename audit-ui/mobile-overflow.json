@@ -1,0 +1,37 @@
+[
+  {
+    "tag": "BUTTON",
+    "cls": "on",
+    "right": 403,
+    "left": 241,
+    "w": 162
+  },
+  {
+    "tag": "BUTTON",
+    "cls": "",
+    "right": 581,
+    "left": 407,
+    "w": 174
+  },
+  {
+    "tag": "SPAN",
+    "cls": "",
+    "right": 507,
+    "left": 481,
+    "w": 26
+  },
+  {
+    "tag": "SMALL",
+    "cls": "",
+    "right": 569,
+    "left": 419,
+    "w": 150
+  },
+  {
+    "tag": "SPAN",
+    "cls": "badge badge-ok",
+    "right": 415,
+    "left": 114,
+    "w": 301
+  }
+]

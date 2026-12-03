@@ -1,0 +1,212 @@
+{
+  "00-dashboard-desktop": {
+    "path": "/app",
+    "file": "/tmp/opencode/shots/00-dashboard-desktop.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 1908,
+    "overflowX": false,
+    "errors": []
+  },
+  "01-wizard-desktop": {
+    "path": "/app/demarrage",
+    "file": "/tmp/opencode/shots/01-wizard-desktop.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "overflowX": false,
+    "errors": []
+  },
+  "02-agent-desktop": {
+    "path": "/app/agent",
+    "file": "/tmp/opencode/shots/02-agent-desktop.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 2427,
+    "overflowX": false,
+    "errors": []
+  },
+  "03-memoire-desktop": {
+    "path": "/app/memoire",
+    "file": "/tmp/opencode/shots/03-memoire-desktop.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 1590,
+    "overflowX": false,
+    "errors": []
+  },
+  "04-doc-desktop": {
+    "path": "/app/memoire/e36ddc0de8a1426da64c87c8a403492c",
+    "file": "/tmp/opencode/shots/04-doc-desktop.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "overflowX": false,
+    "errors": []
+  },
+  "05-liens-desktop": {
+    "path": "/app/liens",
+    "file": "/tmp/opencode/shots/05-liens-desktop.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 1323,
+    "overflowX": false,
+    "errors": []
+  },
+  "06-atelier-desktop": {
+    "path": "/app/atelier",
+    "file": "/tmp/opencode/shots/06-atelier-desktop.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "overflowX": false,
+    "errors": []
+  },
+  "07-appels-desktop": {
+    "path": "/app/appels",
+    "file": "/tmp/opencode/shots/07-appels-desktop.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 7672,
+    "overflowX": false,
+    "errors": []
+  },
+  "08-connexion-desktop": {
+    "path": "/connexion",
+    "file": "/tmp/opencode/shots/08-connexion-desktop.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 1908,
+    "overflowX": false,
+    "errors": []
+  },
+  "09-inscription-desktop": {
+    "path": "/inscription",
+    "file": "/tmp/opencode/shots/09-inscription-desktop.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 1908,
+    "overflowX": false,
+    "errors": []
+  },
+  "10-appel-demo-desktop": {
+    "path": "/appel/demo",
+    "file": "/tmp/opencode/shots/10-appel-demo-desktop.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "overflowX": false,
+    "errors": []
+  },
+  "00-dashboard-mobile": {
+    "path": "/app",
+    "file": "/tmp/opencode/shots/00-dashboard-mobile.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 390,
+    "cw": 390,
+    "sh": 3520,
+    "overflowX": false,
+    "errors": []
+  },
+  "01-wizard-mobile": {
+    "path": "/app/demarrage",
+    "file": "/tmp/opencode/shots/01-wizard-mobile.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 390,
+    "cw": 390,
+    "sh": 1379,
+    "overflowX": false,
+    "errors": []
+  },
+  "02-agent-mobile": {
+    "path": "/app/agent",
+    "file": "/tmp/opencode/shots/02-agent-mobile.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 581,
+    "cw": 390,
+    "sh": 4131,
+    "overflowX": true,
+    "errors": []
+  },
+  "03-memoire-mobile": {
+    "path": "/app/memoire",
+    "file": "/tmp/opencode/shots/03-memoire-mobile.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 390,
+    "cw": 390,
+    "sh": 2763,
+    "overflowX": false,
+    "errors": []
+  },
+  "04-doc-mobile": {
+    "path": "/app/memoire/e36ddc0de8a1426da64c87c8a403492c",
+    "file": "/tmp/opencode/shots/04-doc-mobile.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 390,
+    "cw": 390,
+    "sh": 1366,
+    "overflowX": false,
+    "errors": []
+  },
+  "05-liens-mobile": {
+    "path": "/app/liens",
+    "file": "/tmp/opencode/shots/05-liens-mobile.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 390,
+    "cw": 390,
+    "sh": 2564,
+    "overflowX": false,
+    "errors": []
+  },
+  "06-atelier-mobile": {
+    "path": "/app/atelier",
+    "file": "/tmp/opencode/shots/06-atelier-mobile.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 390,
+    "cw": 390,
+    "sh": 1587,
+    "overflowX": false,
+    "errors": []
+  },
+  "07-appels-mobile": {
+    "path": "/app/appels",
+    "file": "/tmp/opencode/shots/07-appels-mobile.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 390,
+    "cw": 390,
+    "sh": 21409,
+    "overflowX": false,
+    "errors": []
+  },
+  "08-connexion-mobile": {
+    "path": "/connexion",
+    "file": "/tmp/opencode/shots/08-connexion-mobile.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 390,
+    "cw": 390,
+    "sh": 3520,
+    "overflowX": false,
+    "errors": []
+  },
+  "09-inscription-mobile": {
+    "path": "/inscription",
+    "file": "/tmp/opencode/shots/09-inscription-mobile.png",
+    "title": "VoxCore AI — Un standard qui ne dort jamais",
+    "sw": 390,
+    "cw": 390,
+    "sh": 3520,
+    "overflowX": false,
+    "errors": []
+  }
+}

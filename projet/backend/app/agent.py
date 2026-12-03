@@ -1,0 +1,353 @@
+"""Conversation engine for one call: intent routing, retrieval, guardrails, lead capture, handoff.
+
+The engine is independent of the transport (WebSocket, SIP later) and of the DB: it gets an Index
+and a config dict and returns Turn objects. Every factual sentence the agent speaks comes from a
+retrieved excerpt (extractive offline mode) or from an LLM that is told to use only those excerpts
+and whose output is then checked (ids must exist, every number must appear in the excerpts).
+"""
+import re
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Callable
+
+from .config import LOCAL_TZ, get_settings
+from .llm import LLMError, llm
+from .search import Index, Retrieval, concepts, fold, tokens
+
+NUM = re.compile(r"\d[\d\s.,]*\d|\d")
+
+
+def norm_numbers(text: str) -> set[str]:
+    return {re.sub(r"\D", "", m) for m in NUM.findall(text.replace("\u00a0", " ")) if re.sub(r"\D", "", m)}
+
+
+def numbers_grounded(answer: str, excerpts: list[str]) -> bool:
+    allowed = set().union(*(norm_numbers(e) for e in excerpts)) if excerpts else set()
+    return norm_numbers(answer) <= allowed
+
+
+HANDOFF_STRONG = re.compile(r"parler a (?:quelqu|un |une |votre |le |la )|passez.moi|quelqu'?un\b|\bhumain\b|vraie? personne|conseill(?:er|ere)\b|responsable|directeur|directrice")
+LITIGE = re.compile(r"reclam|litige|rembours|mecontent|arnaque|plainte|scandal|inadmissible|pas acceptable|fraude|vole")
+GOODBYE = re.compile(r"\b(au revoir|bonne (?:journee|soiree|fin)|a bientot|c'est tout|ce sera tout|merci beaucoup|c'est bon merci|je vous remercie)\b")
+GREETING_ONLY = re.compile(r"^(bonjour|bonsoir|salut|allo|allo\?|hello|oui bonjour|bonjour madame|bonjour monsieur)[\s.!?]*$")
+YES = re.compile(r"^(oui|ouais|volontiers|d'accord|ok|okay|avec plaisir|bien sur|si vous voulez|ca marche|yes|oui s'il vous plait|oui merci)\b")
+NO = re.compile(r"^(non|non merci|pas besoin|pas maintenant|ca ira|c'est bon|plus tard)\b")
+PHONE = re.compile(r"(?<!\d)(\+?\d(?:[\s.\-]?\d){7,13})(?!\d)")
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+NAME_STRONG = re.compile(
+    r"(?:je m'appelle|je me nomme|mon nom (?:est|c'est)|mon nom, c'est|moi c'est|ici)\s+([A-Za-zÀ-ÿ'’-]+(?:\s+[A-Za-zÀ-ÿ'’-]+)?)", re.I
+)
+NAME_WEAK = re.compile(r"(?i:c'est|je suis)\s+([A-ZÀ-Ý][\wÀ-ÿ'’-]+(?:\s+[A-ZÀ-Ý][\wÀ-ÿ'’-]+)?)")
+NAME_STOP = {"et", "mon", "ma", "numero", "je", "a", "au", "pour", "de", "du", "le", "la", "les", "voudrais", "souhaite", "appelle", "suis", "cherche", "interesse", "interessee", "ici", "avec", "qui", "que", "tres", "bien", "ok", "oui", "non", "pas", "un", "une"}
+BUDGET = re.compile(r"(?:budget[^\d]{0,25})?(\d[\d\s.]{2,11}\d)\s*(?:f\s?cfa|cfa|francs?|f\b)", re.I)
+URGENT = re.compile(r"urgent|urgence|vite|rapidement|au plus tot|aujourd'hui|ce soir|demain|immediat|asap|tout de suite")
+
+TONE_CLOSERS = {
+    "accueil": "Puis-je vous aider sur autre chose ?",
+    "prospection": "Souhaitez-vous que je note vos coordonnées pour qu'un conseiller vous envoie un devis ?",
+    "sav": "Souhaitez-vous que je transmette votre demande au service client ?",
+}
+
+
+@dataclass
+class Turn:
+    text: str
+    action: str  # answer | out_of_scope | handoff | goodbye | ask_contact | smalltalk | contact_saved
+    sources: list[dict] = field(default_factory=list)
+    flag: str | None = None
+    latency_ms: int = 0
+    mode: str = "offline"
+    confidence: float = 0.0
+    end: bool = False
+
+
+def default_greeting(agent: str, company: str) -> str:
+    return f"Bonjour, vous êtes bien chez {company}. Je suis {agent}, je peux vous renseigner sur nos offres et prendre vos coordonnées."
+
+
+def is_off_hours(dt: datetime, open_hour: int, close_hour: int) -> bool:
+    local = dt.astimezone(LOCAL_TZ)
+    return local.weekday() >= 5 or not (open_hour <= local.hour < close_hour)
+
+
+class CallSession:
+    def __init__(self, cfg: dict, index: Index, tenant: dict, source: str = "simulator", clock: Callable[[], datetime] | None = None):
+        self.cfg, self.index, self.tenant, self.source = cfg, index, tenant, source
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.started_at = self.clock()
+        self.transcript: list[dict] = []
+        self.lead: dict = {"name": "", "phone": "", "email": "", "budget": None}
+        self.motives: list[str] = []
+        self.services: list[str] = []
+        self.sources_used: list[dict] = []
+        self.out_of_scope = 0
+        self.unanswered: list[str] = []  # caller questions that fell out of scope (feed the content suggestions)
+        self.handoff: dict | None = None
+        self.pending: str | None = None  # lead_offer | contact | more
+        self.last_query = ""
+        self.urgent = False
+        self.lead_offered = False
+        self.off_hours = is_off_hours(self.started_at, tenant["open_hour"], tenant["close_hour"])
+
+    # ---- transcript helpers
+    def _log(self, role: str, text: str, **extra) -> dict:
+        now = self.clock()
+        entry = {"role": role, "text": text, "t": round((now - self.started_at).total_seconds(), 1), "ts": now.isoformat(), **extra}
+        self.transcript.append(entry)
+        return entry
+
+    def greet(self) -> str:
+        text = self.cfg.get("greeting") or default_greeting(self.cfg["agent_name"], self.cfg["company_display"])
+        self._log("agent", text, kind="greeting")
+        return text
+
+    def mark_interrupted(self) -> None:
+        for e in reversed(self.transcript):
+            if e["role"] == "agent":
+                e["interrupted"] = True
+                break
+
+    # ---- lead capture
+    def _capture(self, text: str) -> None:
+        low = fold(text)
+        for m in PHONE.finditer(text):
+            digits = re.sub(r"\D", "", m.group(1))
+            if 8 <= len(digits) <= 13 and not self.lead["phone"]:
+                self.lead["phone"] = ("+" if m.group(1).strip().startswith("+") else "") + digits
+        if (m := EMAIL.search(text)) and not self.lead["email"]:
+            self.lead["email"] = m.group(0).lower()
+        if not self.lead["name"]:
+            m = NAME_STRONG.search(text) or NAME_WEAK.search(text)
+            if m:
+                words = []
+                for w in m.group(1).split():
+                    if fold(w) in NAME_STOP:
+                        break
+                    words.append(w[:1].upper() + w[1:].lower())
+                if words:
+                    self.lead["name"] = " ".join(words)
+        if (m := BUDGET.search(text)) :
+            v = int(re.sub(r"\D", "", m.group(1)))
+            if v >= 1000:
+                self.lead["budget"] = v
+        if URGENT.search(low):
+            self.urgent = True
+
+    def has_contact(self) -> bool:
+        return bool(self.lead["phone"] or self.lead["email"])
+
+    def _callback_phrase(self) -> str:
+        return "dès l'ouverture" if self.off_hours else "dans la journée"
+
+    # ---- main entry
+    async def turn(self, text: str, interrupted_prev: bool = False) -> Turn:
+        t0 = time.perf_counter()
+        text = text.strip()
+        self._log("caller", text)
+        self._capture(text)
+        low = fold(text).strip()
+        res = await self._route(text, low)
+        res.latency_ms = int((time.perf_counter() - t0) * 1000)
+        self._log(
+            "agent", res.text, sources=res.sources, flag=res.flag, action=res.action, latency_ms=res.latency_ms, mode=res.mode,
+            confidence=round(res.confidence, 2),
+        )
+        return res
+
+    async def _route(self, text: str, low: str) -> Turn:
+        name = self.lead["name"]
+        pending, self.pending = self.pending, None
+
+        if LITIGE.search(low) or HANDOFF_STRONG.search(low):
+            return self._do_handoff(litige=bool(LITIGE.search(low)))
+        if GREETING_ONLY.match(low):
+            return Turn("Je vous écoute.", "smalltalk")
+        if pending == "lead_offer":
+            if NO.match(low):
+                return Turn("Très bien, pas de souci. Puis-je vous aider sur autre chose ?", "smalltalk")
+            if YES.match(low) or self.has_contact():
+                return self._ask_or_confirm_contact()
+        if pending == "contact":
+            if self.has_contact() or name:
+                return self._ask_or_confirm_contact()
+        if GOODBYE.search(low) and len(tokens(text)) <= 4:
+            who = f" {name}" if name else ""
+            tail = f" Un conseiller vous rappellera {self._callback_phrase()}." if self.out_of_scope or self.lead_offered and self.has_contact() else ""
+            return Turn(f"Merci{who} pour votre appel, et bonne journée !{tail}", "goodbye", end=True)
+        if YES.match(low) and self.last_query:
+            return await self._answer(self.last_query, more=True)
+        return await self._answer(text)
+
+    def _ask_or_confirm_contact(self) -> Turn:
+        if not self.lead["name"] and not self.has_contact():
+            self.pending = "contact"
+            return Turn("Avec plaisir. Quel est votre nom, et le meilleur numéro pour vous joindre ?", "ask_contact")
+        if not self.has_contact():
+            self.pending = "contact"
+            return Turn(f"Merci {self.lead['name']}. Quel numéro de téléphone puis-je noter pour vous rappeler ?", "ask_contact")
+        who = f"Merci {self.lead['name']}" if self.lead["name"] else "Merci"
+        return Turn(f"{who}, c'est noté. Un conseiller vous rappellera {self._callback_phrase()}. Puis-je vous aider sur autre chose ?", "contact_saved")
+
+    def _do_handoff(self, litige: bool) -> Turn:
+        number = self.cfg.get("handoff_number", "")
+        reason = "litige / réclamation" if litige else "demande de parler à un conseiller"
+        who = f"{self.lead['name']} " if self.lead["name"] else ""
+        callers = [e["text"] for e in self.transcript if e["role"] == "caller"]
+        self.handoff = {
+            "number": number,
+            "reason": reason,
+            "context": f"Appelant {who}: {reason}. " + " | ".join(callers[-3:]),
+        }
+        self.motives.append("reclamation" if litige else "transfert")
+        if number:
+            txt = "Je comprends. Je vous mets tout de suite en relation avec un conseiller, je lui transmets le résumé de notre échange pour que vous n'ayez pas à répéter."
+        else:
+            txt = "Je comprends. Aucun conseiller n'est joignable en direct pour le moment : je note votre demande avec le contexte, et un conseiller vous rappelle " + self._callback_phrase() + "."
+            self.out_of_scope += 1
+        return Turn(txt, "handoff", flag="transfert", end=bool(number))
+
+    # ---- RAG answer
+    async def _answer(self, query: str, more: bool = False) -> Turn:
+        s = get_settings()
+        terms = tokens(query)
+        full_query = query
+        if (len(terms) <= 1 or more) and self.last_query:
+            full_query = self.last_query + " " + query if not more else self.last_query
+        from . import embeddings
+
+        qvec = await embeddings.embed_query(full_query)
+        ret = self.index.search(full_query, query_vec=qvec)
+        self.last_query = full_query
+        if not ret.hits or ret.confidence < s.min_coverage:
+            return self._out_of_scope(ret, full_query)
+
+        hits = ret.hits[:3]
+        sources = [self._src(h) for h in hits[:2]]
+        text, mode, flag = None, "offline", None
+        if llm.enabled:
+            text, used, mode, flag = await self._llm_answer(full_query, hits)
+            if text is None and mode == "out_of_scope":
+                return self._out_of_scope(ret, full_query)
+            if used:
+                sources = [self._src(h) for h in hits if h.chunk_id in used] or sources
+        if text is None:
+            text, used_ids = self._extractive(full_query, hits, more=more)
+            sources = [self._src(h) for h in hits if h.chunk_id in used_ids]
+            if llm.enabled:
+                mode, flag = "extractive_fallback", "repli_extractif"
+        if not numbers_grounded(text, [h.text for h in hits]):  # final guard, covers every path
+            text, used_ids = self._extractive(full_query, hits)
+            flag, sources = "garde_fou_chiffre", [self._src(h) for h in hits if h.chunk_id in used_ids]
+        cur = self._motive_of(full_query)
+        self.motives.append(cur)
+        for sdict in sources:
+            self.sources_used.append(sdict)
+        if hits[0].heading:
+            self.services.append(hits[0].heading)
+        text = text.strip()
+        tone = self.cfg.get("tone", "accueil")
+        if cur == "demande_devis" and not self.has_contact() and not self.lead_offered and tone != "sav":
+            self.lead_offered, self.pending = True, "lead_offer"
+            text += " " + TONE_CLOSERS["prospection"]
+        elif not more and tone == "sav" and not self.lead_offered:
+            self.lead_offered, self.pending = True, "lead_offer"
+            text += " " + TONE_CLOSERS["sav"]
+        return Turn(text, "answer", sources=sources, flag=flag, mode=mode, confidence=ret.confidence)
+
+    def _out_of_scope(self, ret: Retrieval, query: str = "") -> Turn:
+        self.out_of_scope += 1
+        if query and len(query) >= 8 and query not in self.unanswered:
+            self.unanswered.append(query[:300])
+        self.motives.append("hors_perimetre")
+        if not self.has_contact():
+            self.pending = "contact"
+            txt = "Cette demande ne figure pas dans nos prestations documentées, je préfère ne pas vous répondre à tort. Je peux noter votre demande pour qu'un conseiller vous rappelle : quel est votre nom et votre numéro ?"
+        else:
+            txt = f"Cette demande ne figure pas dans nos prestations documentées. Je note votre demande, un conseiller vous rappellera {self._callback_phrase()}."
+        return Turn(txt, "out_of_scope", flag="hors_perimetre", confidence=ret.confidence)
+
+    @staticmethod
+    def _src(h) -> dict:
+        return {"chunk_id": h.chunk_id, "document": h.filename, "page": h.page, "heading": h.heading, "excerpt": h.text[:280], "score": h.coverage}
+
+    @staticmethod
+    def _motive_of(q: str) -> str:
+        low = fold(q)
+        if re.search(r"tarif|prix|combien|cout|devis|budget|formule|forfait|fcfa|campagne|offre", low):
+            return "demande_devis"
+        if re.search(r"horaire|ouvert|ouverture|ferme|heure", low):
+            return "horaires"
+        if re.search(r"delai|livraison|duree|jours|semaine", low):
+            return "delais"
+        return "renseignement"
+
+    @staticmethod
+    def _extractive(query: str, hits, max_sent: int = 1, more: bool = False) -> tuple[str, set[str]]:
+        """Pick the best-matching sentence(s) verbatim from the excerpts: nothing is generated, so nothing can be invented."""
+        qalts = list(concepts(query).values())
+
+        def sc(sent: str) -> int:
+            st = set(tokens(sent))
+            return sum(1 for alts in qalts if any(a in st or (len(a) >= 5 and any(w.startswith(a) for w in st)) for a in alts))
+
+        def split(h):
+            return [x.strip() for x in re.split(r"(?<=[.!?])\s+|\n", h.text) if len(x.strip()) > 12]
+
+        top_cov = hits[0].coverage or 1.0
+        out: list[str] = []
+        used: set[str] = set()
+        best_so_far = 0
+        for rank, h in enumerate(hits[:2]):
+            if rank and (best_so_far >= len(qalts) or h.coverage < 0.85 * top_cov or h.bm25 < 0.7 * hits[0].bm25):
+                break  # one excerpt is enough when it already covers every concept of the question
+            sents = split(h)
+            scored = [(sc(x), -i, x) for i, x in enumerate(sents)]
+            scored = [t for t in scored if t[0] > 0]
+            if not scored:
+                continue
+            if more:  # "give me details": walk the best excerpt in reading order
+                out += [x for _, _, x in sorted(scored, key=lambda t: -t[1])[::-1]][:5]
+                used.add(h.chunk_id)
+                break
+            best = max(scored)[0]
+            best_so_far = max(best_so_far, best)
+            ties = [t for t in sorted(scored, key=lambda t: -t[1]) if t[0] == best]
+            out += [t[2] for t in ties][: (2 if rank == 0 else 1)]
+            used.add(h.chunk_id)
+        if not out:
+            out, used = [hits[0].text[:300]], {hits[0].chunk_id}
+        out = [o if o[-1] in ".!?" else o + "." for o in out]
+        return " ".join(dict.fromkeys(out)), used
+
+    async def _llm_answer(self, query: str, hits) -> tuple[str | None, set[str], str, str | None]:
+        s = get_settings()
+        agent, company = self.cfg["agent_name"], self.cfg["company_display"]
+        system = (
+            f"Tu es {agent}, agent vocal téléphonique de {company}. Ton : {self.cfg.get('tone', 'accueil')}. "
+            "Tu parles au téléphone : 1 à 3 phrases courtes, en français, sans liste ni markdown. Ne termine jamais par une question : le système ajoute lui-même la relance. "
+            "RÈGLES ABSOLUES : réponds uniquement avec les EXTRAITS fournis. N'invente jamais un tarif, un délai, une offre, "
+            "un chiffre. Si les extraits ne contiennent pas la réponse, mets out_of_scope à true. "
+            'Réponds en JSON strict : {"answer": string, "used": [ids des extraits utilisés], "out_of_scope": boolean}.'
+        )
+        ctx = "\n".join(f"[{h.chunk_id}] ({h.filename}, p.{h.page}) {h.text}" for h in hits)
+        history = "\n".join(f"{'Client' if e['role']=='caller' else agent}: {e['text']}" for e in self.transcript[-7:-1])
+        user = f"EXTRAITS:\n{ctx}\n\nHISTORIQUE:\n{history}\n\nQUESTION DU CLIENT: {query}"
+        ids = {h.chunk_id for h in hits}
+        models = [(s.model_rag, "llm")] + ([(s.model_escalation, "llm_escalated")] if s.model_escalation else [])
+        for model, mode in models:
+            try:
+                d = await llm.chat_json(model, system, user)
+            except LLMError:
+                continue  # replay on the stronger model, then fall back to extractive
+            ans, used = d.get("answer"), d.get("used") or []
+            if d.get("out_of_scope") is True and mode == "llm" and len(models) > 1:
+                continue
+            if d.get("out_of_scope") is True:
+                return None, set(), "out_of_scope", None
+            if not isinstance(ans, str) or not ans.strip() or not isinstance(used, list) or not set(used) <= ids:
+                continue
+            if not numbers_grounded(ans, [h.text for h in hits]):
+                continue
+            return ans, set(used), mode, None
+        return None, set(), "extractive_fallback", "repli_extractif"
