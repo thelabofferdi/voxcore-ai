@@ -253,12 +253,12 @@ async def voice_stt(a: Auth = Depends(auth_dep), file: UploadFile = File(...)):
     if len(data) > settings.voice_max_audio_mb * 1024 * 1024:
         raise HTTPException(413, f"Audio trop volumineux (max {settings.voice_max_audio_mb} Mo).")
     try:
-        text = await voice.stt(data, file.filename or "audio.webm", file.content_type or "application/octet-stream")
+        res = await voice.stt_full(data, file.filename or "audio.webm", file.content_type or "application/octet-stream")
     except voice.VoiceError as e:
         raise HTTPException(503, str(e))
     except Exception as e:
         raise HTTPException(502, f"STT RodiumAi indisponible : {type(e).__name__}")
-    return {"text": text}
+    return res
 
 
 class TtsIn(BaseModel):

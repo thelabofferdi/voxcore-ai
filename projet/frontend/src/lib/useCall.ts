@@ -165,8 +165,10 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
               mrRef.current = null;
               if (!blob.size || phaseRef.current !== "live") return;
               try {
-                const text = await sttBlob(blob, publicSlug());
-                if (text) userSays(text);
+                const r = await sttBlob(blob, publicSlug());
+                // Low provider confidence (noisy line): flag it visually instead of sending garbage silently.
+                if (r.confidence !== null && r.confidence < 0.55) setInterim("Je n'ai peut-être pas bien saisi…");
+                if (r.text) userSays(r.text);
               } catch {
                 // Server STT down: latch it off for the rest of the call and fall back to the
                 // browser's Web Speech recognition instead of losing voice input.

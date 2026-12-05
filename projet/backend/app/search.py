@@ -57,6 +57,7 @@ GROUPS = [
     {"rendez", "rdv", "rencontre", "rencontrer"},
     {"paiement", "payer", "regler", "reglement", "acompte", "virement", "momo", "mobile", "money"},
     {"annuler", "annulation", "rembourser", "remboursement", "retractation"},
+    {"service", "prestation", "catalogue", "metier", "activite", "propose", "proposez", "proposition"},
 ]
 _GROUP_OF: dict[str, int] = {}
 for _i, _g in enumerate(GROUPS):

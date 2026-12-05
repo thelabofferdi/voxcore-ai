@@ -66,17 +66,16 @@ export function voiceCaps(): Promise<{ voice: VoiceCaps } | null> {
   return healthP;
 }
 
-/** Transcribe an audio blob through RodiumAi (/v1/audio/transcriptions). Throws if unavailable. */
-export async function sttBlob(blob: Blob, publicSlug?: string): Promise<string> {
+/** Transcribe an audio blob through the voice provider. Throws if unavailable. Includes the provider's confidence score. */
+export async function sttBlob(blob: Blob, publicSlug?: string): Promise<{ text: string; confidence: number | null }> {
   const form = new FormData();
   form.append("file", blob, "audio.webm");
   if (publicSlug) {
     const res = await fetch(`/api/public/voice/${encodeURIComponent(publicSlug)}/stt`, { method: "POST", body: form });
     if (!res.ok) throw new ApiError(res.status, "STT indisponible");
-    return ((await res.json()) as { text: string }).text;
+    return (await res.json()) as { text: string; confidence: number | null };
   }
-  const r = await api<{ text: string }>("/voice/stt", { method: "POST", form });
-  return r.text;
+  return await api<{ text: string; confidence: number | null }>("/voice/stt", { method: "POST", form });
 }
 
 /** Synthesize text through RodiumAi (/v1/audio/speech). Returns null when unavailable (caller falls back to Web Speech). */

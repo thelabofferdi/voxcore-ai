@@ -1,5 +1,6 @@
 import { Check, FileText, Info, PhoneForwarded, Save, ShieldAlert, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import type { Agent as AgentCfg, SystemInfo, Tenant } from "../../lib/types";
@@ -410,7 +411,7 @@ export default function Agent() {
               <span>OCR des scans</span>
               <b>{data.data!.system.ocr.available ? "actif" : "indisponible"}</b>
             </div>
-            <p className="ag-sys-note">Ces réglages se trouvent dans <a href="/app/memoire">Mémoire</a>.</p>
+            <p className="ag-sys-note">Ces réglages se trouvent dans <Link to="/app/memoire">Mémoire</Link>.</p>
           </div>
         </aside>
       </div>

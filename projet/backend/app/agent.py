@@ -43,6 +43,28 @@ NAME_STOP = {"et", "mon", "ma", "numero", "je", "a", "au", "pour", "de", "du", "
 BUDGET = re.compile(r"(?:budget[^\d]{0,25})?(\d[\d\s.]{2,11}\d)\s*(?:f\s?cfa|cfa|francs?|f\b)", re.I)
 URGENT = re.compile(r"urgent|urgence|vite|rapidement|au plus tot|aujourd'hui|ce soir|demain|immediat|asap|tout de suite")
 
+# "Quels services proposez-vous ?", "Vous faites quoi ?", "Vos prestations ?"… — meta-questions about
+# the whole offer, matched on the folded query (accents/case removed).
+_GENERIC_OFFER_RE = re.compile(
+    r"(quels?|quelles?) (sont )?(vos|leurs|les) (services?|prestations?|offres?|catalogue|produits?)"
+    r"|que (proposez|propose|faites|fait) ?[-]?vous"
+    r"|vous faites quoi|quoi comme (services?|prestations?|offres?)"
+    r"|parlez.moi de (vos|vos) (offres?|services?|prestations?)"
+    r"|^(vos|vos) (offres?|services?|prestations?|catalogue) ?$"
+    r"|de quoi (parlez|vous occupez)"
+    r"|que vendez.vous"
+)
+
+REPEAT_RE = re.compile(r"^(hein|quoi|pardon|repete|repite|répète|repetez|répétez|vous pouvez repeter|j'ai pas compris|j ai pas compris|pouvez vous repeter|comment)\s*[.?!]?$", re.I)
+VAGUE_RE = re.compile(r"\b(il|elle|ca|cela|ceci|ce produit|c'est|combien|ça|ça coute|livrez|livraison la|où|quand)\b", re.I)
+SMALLTALK: list[tuple[re.Pattern, str]] = [
+    (re.compile(r"(ca va|comment (vas tu|allez vous|tu vas))", re.I), "Ça va très bien, merci ! Et vous, puis-je vous renseigner sur nos offres ?"),
+    (re.compile(r"(es tu|êtes vous|es un|etre un) (un |une )?(robot|bot|ia|intelligence artificielle|machine|ordinateur|programme)\b", re.I), "Je suis l'assistant virtuel de {company} : je réponds à partir des documents officiels de l'entreprise, et je passe la main à un conseiller si besoin."),
+    (re.compile(r"^(qui es.tu|tu es qui|c'est quoi ton (nom|metier))\b", re.I), "Je suis {agent}, l'assistant de {company}."),
+    (re.compile(r"quel temps|meteo|météo|il fait (beau|chaud|froid)", re.I), "Je suis au téléphone, je ne vois pas le ciel ! En revanche je connais bien nos offres."),
+    (re.compile(r"^(merci|merci beaucoup|ok merci)\b.*(rien|de rien|ca va|derien)", re.I), "Je vous en prie ! Autre chose ?"),
+]
+
 TONE_CLOSERS = {
     "accueil": "Puis-je vous aider sur autre chose ?",
     "prospection": "Souhaitez-vous que je note vos coordonnées pour qu'un conseiller vous envoie un devis ?",
@@ -86,6 +108,7 @@ class CallSession:
         self.handoff: dict | None = None
         self.pending: str | None = None  # lead_offer | contact | more
         self.last_query = ""
+        self._clarified = False
         self.urgent = False
         self.lead_offered = False
         self.off_hours = is_off_hours(self.started_at, tenant["open_hour"], tenant["close_hour"])
@@ -175,6 +198,12 @@ class CallSession:
             who = f" {name}" if name else ""
             tail = f" Un conseiller vous rappellera {self._callback_phrase()}." if self.out_of_scope or self.lead_offered and self.has_contact() else ""
             return Turn(f"Merci{who} pour votre appel, et bonne journée !{tail}", "goodbye", end=True)
+        if REPEAT_RE.match(low):
+            last = next((e["text"] for e in reversed(self.transcript) if e["role"] == "agent" and e.get("kind") != "greeting"), None)
+            return Turn(f"Je disais : {last}" if last else "Je n'ai encore rien dit, je vous écoute.", "smalltalk")
+        for pat, tpl in SMALLTALK:
+            if pat.search(low):
+                return Turn(tpl.format(agent=self.cfg["agent_name"], company=self.cfg["company_display"]), "smalltalk")
         if YES.match(low) and self.last_query:
             return await self._answer(self.last_query, more=True)
         return await self._answer(text)
@@ -212,14 +241,34 @@ class CallSession:
         s = get_settings()
         terms = tokens(query)
         full_query = query
-        if (len(terms) <= 1 or more) and self.last_query:
+        low_q = fold(query)
+        # coreference: "il coûte combien ?", "et la livraison ?" → prepend the previous subject
+        if (len(terms) <= 1 or VAGUE_RE.search(low_q) or more) and self.last_query:
             full_query = self.last_query + " " + query if not more else self.last_query
         from . import embeddings
 
         qvec = await embeddings.embed_query(full_query) if self.index.vectors else None  # skip the API call when nothing is embedded
         ret = self.index.search(full_query, query_vec=qvec)
+        # Generic "what do you offer?" questions ("quels services ?", "vous faites quoi ?") rarely match
+        # the corpus lexically: re-query with pure offer vocabulary so the catalogue chunks surface,
+        # and let the LLM summarise them (its out_of_scope guardrail still applies).
+        if _GENERIC_OFFER_RE.search(fold(full_query)):
+            alt = self.index.search("offres tarifs catalogue prestations", query_vec=qvec)
+            if alt.hits:
+                ret = Retrieval(alt.hits, max(alt.confidence, s.min_coverage), alt.query_terms, alt.unknown_terms)
         self.last_query = full_query
         if not ret.hits or ret.confidence < s.min_coverage:
+            # Ambiguous short question ("c'est combien ?", "et la livraison ?"): ask which offer
+            # instead of refusing — propose the catalogue headings as choices (once per call).
+            if VAGUE_RE.search(low_q) and not self._clarified:
+                self._clarified = True
+                heads = []
+                for r in self.index.rows:
+                    h = (r.get("heading") or "").strip()
+                    if h and h not in heads and len(heads) < 4:
+                        heads.append(h)
+                if heads:
+                    return Turn("De quel service parlez-vous exactement ? " + " · ".join(heads) + " ?", "clarify")
             return self._out_of_scope(ret, full_query)
 
         hits = ret.hits[:4]
@@ -239,6 +288,7 @@ class CallSession:
         if not numbers_grounded(text, [h.text for h in hits]):  # final guard, covers every path
             text, used_ids = self._extractive(full_query, hits)
             flag, sources = "garde_fou_chiffre", [self._src(h) for h in hits if h.chunk_id in used_ids]
+        self._clarified = False
         cur = self._motive_of(full_query)
         self.motives.append(cur)
         for sdict in sources:
