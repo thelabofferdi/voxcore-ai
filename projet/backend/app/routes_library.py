@@ -17,7 +17,7 @@ from .ingest import FORMAT_LABELS, STAGES
 from .ingest.extractors import IngestError, IMAGE_FORMATS
 from .ingest.facts import KINDS, extract_facts
 from .ingest.urlfetch import fetch
-from .search import STOP, fold
+from .search import STOP, fold, invalidate_cached_index
 from .security import make_scoped_token, read_token
 from .services import ingest_upload, load_index, queue_document, reindex_document
 
@@ -152,6 +152,7 @@ def delete_document(doc_id: str, a: Auth = Depends(auth_dep), db: Session = Depe
     db.execute(delete(Chunk).where(Chunk.document_id == d.id, Chunk.tenant_id == a.tenant_id))
     db.delete(d)
     db.commit()
+    invalidate_cached_index(a.tenant_id)
     if path:
         storage.delete(path)
     return {"ok": True}
@@ -245,6 +246,7 @@ def patch_chunk(chunk_id: str, body: ChunkPatch, a: Auth = Depends(auth_dep), db
         for f in extract_facts(c.text)[:25]:
             db.add(Fact(tenant_id=a.tenant_id, document_id=c.document_id, chunk_id=c.id, kind=f.kind, value=f.value[:200], raw=f.raw[:200], label=f.label[:400], page=c.page))
     db.commit()
+    invalidate_cached_index(a.tenant_id)
     d = db.get(Document, c.document_id)
     return _chunk_out(c, d.filename if d else "")
 

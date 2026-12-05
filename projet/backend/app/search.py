@@ -7,8 +7,34 @@ video campaigns scores low and the agent declines instead of improvising.
 """
 import math
 import re
+import threading
 import unicodedata
 from dataclasses import dataclass, field
+
+# In-memory index cache: rebuilding BM25 (tokenising every chunk + loading vectors) on each WS call
+# or search was the hot path, especially on slow CPUs. A cheap aggregate fingerprint detects bulk
+# changes; invalidate_cached_index() is called explicitly at every mutation point (ingest done,
+# chunk edited/enabled, document deleted) so same-length edits can't serve a stale index.
+_index_cache: dict[str, tuple[tuple, "Index"]] = {}
+_cache_lock = threading.Lock()
+
+
+def invalidate_cached_index(tenant_id: str) -> None:
+    with _cache_lock:
+        _index_cache.pop(tenant_id, None)
+
+
+def get_cached_index(tenant_id: str, fingerprint: tuple, builder) -> "Index":
+    with _cache_lock:
+        cached = _index_cache.get(tenant_id)
+        if cached and cached[0] == fingerprint:
+            return cached[1]
+    idx = builder()
+    with _cache_lock:
+        if len(_index_cache) > 32:
+            _index_cache.clear()
+        _index_cache[tenant_id] = (fingerprint, idx)
+    return idx
 
 STOP = set(
     """a au aux avec ce ces cet cette ceci cela ca c d de des du elle elles en est et etes etre sont suis
@@ -180,4 +206,13 @@ class Index:
             Hit(r["id"], r["document_id"], r.get("filename", ""), r["page"], r.get("heading", ""), r["text"], round(b, 3), round(c, 3), m)
             for b, c, r, m in scored[:k]
         ]
-        return Retrieval(hits, max((h.coverage for h in hits), default=0.0), qterms, unknown)
+        # Confidence = coverage of the best single hit, OR the union of concepts matched across the
+        # top hits: a multi-topic question ("tarifs et délais") is legitimately spread over several
+        # excerpts, so ranking the best hit alone would wrongly look like "no data".
+        conf = max((h.coverage for h in hits), default=0.0)
+        combined: set[str] = set()
+        for h in hits[:4]:
+            combined.update(h.matched)
+        if combined:
+            conf = max(conf, sum(q_idf[t] for t in combined) / denom)
+        return Retrieval(hits, round(min(conf, 1.0), 3), qterms, unknown)

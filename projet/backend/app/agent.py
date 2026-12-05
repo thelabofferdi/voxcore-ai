@@ -216,13 +216,13 @@ class CallSession:
             full_query = self.last_query + " " + query if not more else self.last_query
         from . import embeddings
 
-        qvec = await embeddings.embed_query(full_query)
+        qvec = await embeddings.embed_query(full_query) if self.index.vectors else None  # skip the API call when nothing is embedded
         ret = self.index.search(full_query, query_vec=qvec)
         self.last_query = full_query
         if not ret.hits or ret.confidence < s.min_coverage:
             return self._out_of_scope(ret, full_query)
 
-        hits = ret.hits[:3]
+        hits = ret.hits[:4]
         sources = [self._src(h) for h in hits[:2]]
         text, mode, flag = None, "offline", None
         if llm.enabled:
@@ -330,7 +330,7 @@ class CallSession:
             "un chiffre. Si les extraits ne contiennent pas la réponse, mets out_of_scope à true. "
             'Réponds en JSON strict : {"answer": string, "used": [ids des extraits utilisés], "out_of_scope": boolean}.'
         )
-        ctx = "\n".join(f"[{h.chunk_id}] ({h.filename}, p.{h.page}) {h.text}" for h in hits)
+        ctx = "\n".join(f"[{h.chunk_id}] ({h.filename}, p.{h.page}) {h.text[:900]}" for h in hits)  # cap excerpt size: less tokens, faster first reply
         history = "\n".join(f"{'Client' if e['role']=='caller' else agent}: {e['text']}" for e in self.transcript[-7:-1])
         user = f"EXTRAITS:\n{ctx}\n\nHISTORIQUE:\n{history}\n\nQUESTION DU CLIENT: {query}"
         ids = {h.chunk_id for h in hits}

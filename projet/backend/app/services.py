@@ -2,14 +2,14 @@ import io
 import zipfile
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, select
+from sqlalchemy import Integer, delete, func, select
 from sqlalchemy.orm import Session
 
 from . import embeddings, jobs, storage, webhooks
 from .ingest import process_document
 from .agent import CallSession
 from .config import LOCAL_TZ, get_settings
-from .db import AgentConfig, Call, CallLink, Chunk, Document, Fact, Tenant, User
+from .db import AgentConfig, Call, CallLink, Chunk, ChunkEmbedding, Document, Fact, Tenant, User
 from .postcall import mask_phone, summarize
 from .search import Index
 from .security import hash_password
@@ -63,7 +63,22 @@ def reindex_document(db: Session, doc: Document) -> None:
     jobs.submit(doc.id)
 
 
-def load_index(db: Session, tenant_id: str) -> Index:
+def _index_fingerprint(db: Session, tenant_id: str) -> tuple:
+    row = db.execute(
+        select(
+            func.count(Chunk.id),
+            func.coalesce(func.sum(func.length(Chunk.text) + func.length(Chunk.heading)), 0),
+            func.coalesce(func.sum(Chunk.enabled.cast(Integer)), 0),
+            func.coalesce(func.max(Chunk.position), 0),
+        )
+        .join(Document, Document.id == Chunk.document_id)
+        .where(Chunk.tenant_id == tenant_id, Document.tenant_id == tenant_id, Document.status == "indexed")
+    ).one()
+    nvec = db.execute(select(func.count(ChunkEmbedding.chunk_id)).where(ChunkEmbedding.tenant_id == tenant_id)).scalar() or 0
+    return (row[0], row[1], row[2], row[3], nvec)
+
+
+def _build_index(db: Session, tenant_id: str) -> Index:
     rows = db.execute(
         select(Chunk, Document.filename)
         .join(Document, Document.id == Chunk.document_id)
@@ -71,6 +86,12 @@ def load_index(db: Session, tenant_id: str) -> Index:
         .order_by(Document.created_at, Chunk.position)
     ).all()
     return Index([{"id": c.id, "document_id": c.document_id, "filename": fn, "page": c.page, "heading": c.heading, "text": c.text, "kind": c.kind} for c, fn in rows], vectors=embeddings.load_vectors(db, tenant_id))
+
+
+def load_index(db: Session, tenant_id: str) -> Index:
+    from .search import get_cached_index
+
+    return get_cached_index(tenant_id, _index_fingerprint(db, tenant_id), lambda: _build_index(db, tenant_id))
 
 
 def next_open_slot(t: Tenant, from_dt: datetime) -> datetime:

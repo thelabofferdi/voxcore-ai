@@ -48,8 +48,10 @@ class Settings(BaseSettings):
     voice_max_audio_mb: int = 10
     webhook_timeout_s: float = 5.0
 
-    # Retrieval confidence below which the agent refuses to answer (out of scope).
-    min_coverage: float = 0.6
+    # Retrieval confidence below which the agent refuses to answer (out of scope). Confidence is the
+    # concept coverage of the best hits combined; 0.45 lets multi-topic questions answer while
+    # genuinely unknown topics (no concept matched anywhere) still score ~0 and are refused.
+    min_coverage: float = 0.45
 
 
 @lru_cache

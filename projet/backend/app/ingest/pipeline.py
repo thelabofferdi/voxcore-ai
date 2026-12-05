@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from .. import storage
 from ..config import get_settings
 from ..db import Chunk, Document, Fact, SessionLocal, _now
-from ..search import STOP, Index, fold, stem
+from ..search import STOP, Index, fold, invalidate_cached_index, stem
 from . import ocr
 from .extractors import FORMAT_LABELS, Ctx, Extracted, IngestError, Seg, extract, sniff
 from .facts import KINDS, extract_facts
@@ -397,6 +397,7 @@ def _process(db: Session, doc: Document) -> None:
     }
     doc.status, doc.processed_at = "indexed", _now()
     db.commit()
+    invalidate_cached_index(doc.tenant_id)
 
 
 def _fail(db: Session, doc: Document, run: _Run, msg: str) -> None:
@@ -409,3 +410,4 @@ def _fail(db: Session, doc: Document, run: _Run, msg: str) -> None:
     run._save()
     doc.status, doc.error = "failed", msg
     db.commit()
+    invalidate_cached_index(doc.tenant_id)
