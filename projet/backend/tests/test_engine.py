@@ -98,7 +98,8 @@ def test_llm_escalation_then_ok(monkeypatch):
 
     monkeypatch.setattr(llm_mod.LLM, "chat_json", fake)
     t = run(CallSession(CFG, idx, TEN).turn("Quel est le tarif d'une campagne vidéo ?"))
-    assert seen == [get_settings().model_rag, get_settings().model_rag, "big/model"] and t.mode == "llm_escalated" and "150 000" in t.text
+    # regex-first routing: a plain question skips the LLM classifier entirely (no latency on the hot path)
+    assert seen == [get_settings().model_rag, "big/model"] and t.mode == "llm_escalated" and "150 000" in t.text
     get_settings.cache_clear()
 
 

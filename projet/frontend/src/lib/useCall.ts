@@ -189,8 +189,8 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
             mr.start(400);
           }
 
-          // Simple VAD: cut the current slice after ~1.3 s of silence once speech was heard
-          // (or after 9 s of continuous audio), so user speech is uploaded without waiting for the agent.
+          // Simple VAD: cut the current slice after ~0.8 s of silence once speech was heard
+          // (or after 6 s of continuous audio), so user speech is uploaded without waiting for the agent.
           function startVad(s: MediaStream) {
             stopVad();
             try {
@@ -210,11 +210,11 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
                 const now = performance.now();
                 if (rms > 0.02) { voiced = true; lastVoice = now; }
                 const mr = mrRef.current;
-                if (mr && mr.state !== "inactive" && ((voiced && now - lastVoice > 1300) || now - segStart > 9000)) {
+                if (mr && mr.state !== "inactive" && ((voiced && now - lastVoice > 800) || now - segStart > 6000)) {
                   segStart = now; voiced = false;
                   try { mr.stop(); } catch { /* noop */ }
                 }
-              }, 250);
+              }, 150);
             } catch { /* VAD is best-effort; slices still upload on agent speech */ }
           }
 
@@ -382,7 +382,13 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
         let rest = streamBuf.current;
         const parts = rest.split(/(?<=[.!?…])\s+/);
         streamBuf.current = parts.pop() || "";
-        parts.filter((p) => p.trim().length > 1).forEach(enqueueTts);
+        // Long sentences are also cut on commas/colons so the first audio chunk starts sooner.
+        const ready: string[] = [];
+        for (const p of parts) {
+          if (p.length > 90) ready.push(...p.split(/(?<=[,;:—])\s+/));
+          else ready.push(p);
+        }
+        ready.filter((p) => p.trim().length > 1).forEach(enqueueTts);
       } else if (m.type === "agent") {
         setThinking(false);
         const wasStreaming = streaming.current;

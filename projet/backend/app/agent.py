@@ -188,32 +188,10 @@ class CallSession:
         )
         return res
 
-    async def _classify(self, text: str, low: str) -> str:
-        """Semantic intent routing: the LLM reads the turn and decides what the caller means
-        (greeting, smalltalk, repeat, goodbye, handoff, complaint, yes, no, contact, question).
-        Regexes remain as fallback when the LLM is off or fails, and as a safety net for
-        complaint/handoff which must never be missed."""
-        if llm.enabled:
-            try:
-                d = await llm.chat_json(
-                    get_settings().model_rag,
-                    "Tu es le classifieur d'intents d'un agent vocal téléphonique. Réponds UNIQUEMENT en JSON strict: "
-                    '{"intent": un parmi greeting, smalltalk, repeat, goodbye, handoff, complaint, yes, no, contact, question}. '
-                    'greeting = salutation pure (bonjour, bonsoir, salut, allo). smalltalk = salutation avec question (« ça va ? », "comment tu vas") '
-                    'ou aparté poli (météo, "tu es un robot ?", "qui es-tu ?" — même si le mot "humain" apparaît, ce n\'est PAS un handoff). '
-                    'repeat = demande de répéter la dernière phrase. goodbye = fin d\'appel (au revoir, merci c\'est tout). '
-                    "handoff = demande explicite de parler à un conseiller/une personne humaine maintenant (\"passez-moi quelqu'un\"). complaint = réclamation/litige. "
-                    "yes/no = réponse oui/non à une question de l'agent. contact = donne un nom, téléphone ou e-mail. "
-                    "question = tout le reste (demande d'information).",
-                    f"Historique récent: {json.dumps(self.transcript[-3:], ensure_ascii=False)[:400]}\nTour du client: {text}",
-                    max_tokens=120,
-                )
-                intent = d.get("intent")
-                if intent in ("greeting", "smalltalk", "repeat", "goodbye", "handoff", "complaint", "yes", "no", "contact", "question"):
-                    return intent
-            except LLMError:
-                pass
-        # offline / fallback: regex mapping
+    @staticmethod
+    def _classify_regex(text: str, low: str) -> str:
+        """Offline intent mapping (regexes). Used alone on clear-cut turns so the common
+        path never pays for an LLM round-trip."""
         if LITIGE.search(low):
             return "complaint"
         if HANDOFF_STRONG.search(low):
@@ -234,6 +212,47 @@ class CallSession:
             if pat.search(low):
                 return "smalltalk"
         return "question"
+
+    async def _classify(self, text: str, low: str) -> str:
+        """Semantic intent routing. Regexes decide alone for clear-cut turns (greeting,
+        smalltalk, repeat, goodbye, yes/no, contact, explicit complaint or handoff) so a
+        normal question pays zero classification latency. The LLM only arbitrates the
+        ambiguous turns: a plain question with soft hints ("humain", smalltalk wording),
+        or a handoff matched only by weak words ("humain", "vraie personne") — those are
+        exactly the cases where regexes used to misfire ("tu es un robot ou un humain ?")."""
+        rx = self._classify_regex(text, low)
+        needs_llm = False
+        if rx == "question":
+            needs_llm = bool(
+                HANDOFF_SAFE.search(low) or "humain" in low or "personne" in low or any(p.search(low) for p, _ in SMALLTALK)
+            )
+        elif rx == "handoff" and not HANDOFF_SAFE.search(low):
+            needs_llm = True  # only weak words matched: confirm with the LLM
+        if not needs_llm:
+            return rx
+        if llm.enabled:
+            try:
+                d = await llm.chat_json(
+                    get_settings().model_rag,
+                    "Tu es le classifieur d'intents d'un agent vocal téléphonique. Réponds UNIQUEMENT en JSON strict: "
+                    '{"intent": un parmi greeting, smalltalk, repeat, goodbye, handoff, complaint, yes, no, contact, question}. '
+                    'greeting = salutation pure (bonjour, bonsoir, salut, allo). smalltalk = salutation avec question (« ça va ? », "comment tu vas") '
+                    'ou aparté poli (météo, "tu es un robot ?", "qui es-tu ?" — même si le mot "humain" apparaît, ce n\'est PAS un handoff). '
+                    'repeat = demande de répéter la dernière phrase. goodbye = fin d\'appel (au revoir, merci c\'est tout). '
+                    "handoff = demande explicite de parler à un conseiller/une personne humaine maintenant (\"passez-moi quelqu'un\"). complaint = réclamation/litige. "
+                    "yes/no = réponse oui/non à une question de l'agent. contact = donne un nom, téléphone ou e-mail. "
+                    "question = tout le reste (demande d'information).",
+                    f"Historique récent: {json.dumps(self.transcript[-3:], ensure_ascii=False)[:400]}\nTour du client: {text}",
+                    max_tokens=120,
+                )
+                intent = d.get("intent")
+                if intent in ("greeting", "smalltalk", "repeat", "goodbye", "handoff", "complaint", "yes", "no", "contact", "question"):
+                    return intent
+            except LLMError:
+                pass
+        if rx == "handoff" and not HANDOFF_SAFE.search(low):
+            return "question"  # weak-word handoff, LLM unavailable: don't misfire on "robot ou un humain ?"
+        return rx
 
     async def _route(self, text: str, low: str, on_delta=None) -> Turn:
         name = self.lead["name"]
