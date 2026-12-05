@@ -391,7 +391,12 @@ async def ws_call(ws: WebSocket, token: str = Query("")):
                 greeted = True
                 await ws.send_json({"type": "ready", "greeting": sess.greet(), "agent": sess.cfg["agent_name"]})
             elif kind == "user" and greeted and isinstance(msg.get("text"), str) and msg["text"].strip():
-                turn = await sess.turn(msg["text"][:1000])
+                async def _emit(d):
+                    try:
+                        await ws.send_json({"type": "agent_delta", "text": d})
+                    except Exception:
+                        pass
+                turn = await sess.turn(msg["text"][:1000], on_delta=_emit)
                 await ws.send_json({"type": "agent", "text": turn.text, "sources": turn.sources, "action": turn.action, "flag": turn.flag, "latency_ms": turn.latency_ms, "mode": turn.mode, "confidence": turn.confidence, "end": turn.end})
                 if sess.handoff and turn.action == "handoff":
                     await ws.send_json({"type": "handoff", **sess.handoff})

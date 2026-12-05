@@ -65,4 +65,40 @@ class LLM:
             raise LLMError(f"{type(e).__name__}: {e}") from e
 
 
+    async def chat_stream(self, model: str, system: str, user: str, max_tokens: int = 700):
+        """Yield text deltas of a chat completion (SSE). Used for realtime voice: the caller speaks
+        while the model is still generating, instead of waiting for the full answer."""
+        s = get_settings()
+        if not self.enabled:
+            raise LLMError("RodiumAi non configuré")
+        body = {
+            "model": model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "temperature": 0.2,
+            "max_tokens": max_tokens,
+            "stream": True,
+        }
+        async with httpx.AsyncClient(timeout=s.llm_timeout_s) as c:
+            async with c.stream(
+                "POST",
+                s.rodium_api_base.rstrip("/") + "/chat/completions",
+                headers={"Authorization": f"Bearer {s.rodium_api_key}"},
+                json=body,
+            ) as r:
+                r.raise_for_status()
+                async for line in r.aiter_lines():
+                    if not line.startswith("data: "):
+                        continue
+                    data = line[6:].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data)
+                    except ValueError:
+                        continue
+                    content = (chunk.get("choices") or [{}])[0].get("delta", {}).get("content")
+                    if content:
+                        yield content
+
+
 llm = LLM()

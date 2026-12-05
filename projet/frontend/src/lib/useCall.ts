@@ -83,6 +83,10 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
   const vadRef = useRef<number | undefined>(undefined);
   const vadCtxRef = useRef<AudioContext | null>(null);
   const srvAudio = useRef<HTMLAudioElement | null>(null);
+  const streaming = useRef(false);       // an agent_delta stream is in progress
+  const streamBuf = useRef("");           // partial sentence of the streamed answer
+  const ttsQueue = useRef<string[]>([]);  // sentences waiting for server TTS
+  const ttsBusy = useRef(false);
   const micRef = useRef(false);
   const speakingRef = useRef(false);
   const bargeRef = useRef(false);
@@ -247,6 +251,41 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
     try { r.start(); } catch { rec.current = null; }
   }, [send, userSays]);
 
+  // Sentence-by-sentence server TTS playback: each sentence is synthesised and played while the
+  // LLM is still generating the next one — that is what makes the call feel realtime.
+  const playTtsQueue = useCallback((done?: () => void) => {
+    if (!voiceRef.current) { done?.(); return; }
+    const next = ttsQueue.current.shift();
+    if (!next) { ttsBusy.current = false; done?.(); return; }
+    if (ttsBusy.current) return;
+    ttsBusy.current = true;
+    ttsBlob(next, publicSlug()).then((blob) => {
+      ttsBusy.current = false;
+      if (!blob || !voiceRef.current) { if (!blob) speakFallback(next, () => playTtsQueue(done)); else playTtsQueue(done); return; }
+      try {
+        srvAudio.current?.pause();
+        const a = new Audio(URL.createObjectURL(blob));
+        srvAudio.current = a;
+        speakingRef.current = true; setSpeaking(true); if (!bargeRef.current) stopRec();
+        const fin = () => {
+          if (srvAudio.current !== a) return;
+          speakingRef.current = false; setSpeaking(false);
+          playTtsQueue(done);
+          if (micRef.current && phaseRef.current === "live") startRec();
+        };
+        a.onended = fin; a.onerror = fin;
+        a.play().catch(fin);
+      } catch {
+        speakFallback(next, () => playTtsQueue(done));
+      }
+    }).catch(() => { ttsBusy.current = false; playTtsQueue(done); });
+  }, [stopRec, startRec]);
+
+  const enqueueTts = useCallback((sentence: string) => {
+    ttsQueue.current.push(sentence);
+    playTtsQueue();
+  }, [playTtsQueue]);
+
   const speak = useCallback((t: string, then?: () => void) => {
     if (!voiceRef.current) { then?.(); return; }
     // Server voice (RodiumAi TTS) preferred when available; browser Web Speech as fallback.
@@ -331,11 +370,34 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
         setMsgs([{ id: ++id.current, role: "agent", text: m.greeting }]);
         speak(m.greeting);
         if (SR || capsRef.current?.stt) { setMic(true); micRef.current = true; if (!voiceRef.current) startRec(); }
+      } else if (m.type === "agent_delta") {
+        // Realtime: the LLM answer streams in — show it live and speak each sentence as it completes.
+        streamBuf.current += m.text;
+        setMsgs((x) => {
+          const last = x[x.length - 1];
+          if (last && last.role === "agent" && streaming.current) return [...x.slice(0, -1), { ...last, text: last.text + m.text }];
+          return [...x, { id: ++id.current, role: "agent", text: m.text }];
+        });
+        streaming.current = true;
+        let rest = streamBuf.current;
+        const parts = rest.split(/(?<=[.!?…])\s+/);
+        streamBuf.current = parts.pop() || "";
+        parts.filter((p) => p.trim().length > 1).forEach(enqueueTts);
       } else if (m.type === "agent") {
         setThinking(false);
-        setMsgs((x) => [...x, { id: ++id.current, role: "agent", text: m.text, sources: m.sources, flag: m.flag, action: m.action, latency: m.latency_ms, mode: m.mode }]);
+        const wasStreaming = streaming.current;
+        streaming.current = false;
+        const tail = streamBuf.current.trim();
+        streamBuf.current = "";
+        if (tail) enqueueTts(tail);
+        setMsgs((x) => {
+          const last = x[x.length - 1];
+          if (wasStreaming && last && last.role === "agent") return [...x.slice(0, -1), { ...last, text: m.text, sources: m.sources, flag: m.flag, action: m.action, latency: m.latency_ms, mode: m.mode }];
+          return [...x, { id: ++id.current, role: "agent", text: m.text, sources: m.sources, flag: m.flag, action: m.action, latency: m.latency_ms, mode: m.mode }];
+        });
         if (m.end) endAfterSpeech.current = true;
-        speak(m.text, () => { if (endAfterSpeech.current) hangUp(); });
+        if (wasStreaming) playTtsQueue(() => { if (endAfterSpeech.current) hangUp(); });
+        else speak(m.text, () => { if (endAfterSpeech.current) hangUp(); });
         if (m.end && !voiceRef.current) setTimeout(hangUp, 2500);
       } else if (m.type === "handoff") {
         setHandoff({ number: m.number, reason: m.reason, context: m.context });

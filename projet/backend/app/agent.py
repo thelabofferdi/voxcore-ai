@@ -5,6 +5,7 @@ and a config dict and returns Turn objects. Every factual sentence the agent spe
 retrieved excerpt (extractive offline mode) or from an LLM that is told to use only those excerpts
 and whose output is then checked (ids must exist, every number must appear in the excerpts).
 """
+import asyncio
 import json
 import re
 import time
@@ -29,6 +30,9 @@ def numbers_grounded(answer: str, excerpts: list[str]) -> bool:
 
 
 HANDOFF_STRONG = re.compile(r"parler a (?:quelqu|un |une |votre |le |la )|passez.moi|quelqu'?un\b|\bhumain\b|vraie? personne|conseill(?:er|ere)\b|responsable|directeur|directrice")
+# Safety net used only when the LLM classifier is unsure: "humain" alone is too blunt (a question
+# about being a robot is smalltalk, not a handoff), so it is excluded here.
+HANDOFF_SAFE = re.compile(r"parler a (?:quelqu|un |une |votre |le |la )|passez.moi|quelqu'?un\b|conseill(?:er|ere)\b|responsable|directeur|directrice")
 LITIGE = re.compile(r"reclam|litige|rembours|mecontent|arnaque|plainte|scandal|inadmissible|pas acceptable|fraude|vole")
 GOODBYE = re.compile(r"\b(au revoir|bonne (?:journee|soiree|fin)|a bientot|c'est tout|ce sera tout|merci beaucoup|c'est bon merci|je vous remercie)\b")
 GREETING_ONLY = re.compile(r"^(bonjour|bonsoir|salut|allo|allo\?|hello|oui bonjour|bonjour madame|bonjour monsieur)[\s.!?]*$")
@@ -170,13 +174,13 @@ class CallSession:
         return "dès l'ouverture" if self.off_hours else "dans la journée"
 
     # ---- main entry
-    async def turn(self, text: str, interrupted_prev: bool = False) -> Turn:
+    async def turn(self, text: str, interrupted_prev: bool = False, on_delta=None) -> Turn:
         t0 = time.perf_counter()
         text = text.strip()
         self._log("caller", text)
         self._capture(text)
         low = fold(text).strip()
-        res = await self._route(text, low)
+        res = await self._route(text, low, on_delta)
         res.latency_ms = int((time.perf_counter() - t0) * 1000)
         self._log(
             "agent", res.text, sources=res.sources, flag=res.flag, action=res.action, latency_ms=res.latency_ms, mode=res.mode,
@@ -231,7 +235,7 @@ class CallSession:
                 return "smalltalk"
         return "question"
 
-    async def _route(self, text: str, low: str) -> Turn:
+    async def _route(self, text: str, low: str, on_delta=None) -> Turn:
         name = self.lead["name"]
         pending, self.pending = self.pending, None
         intent = await self._classify(text, low)
@@ -239,7 +243,7 @@ class CallSession:
         # classifier was unsure (question) — otherwise "robot ou un humain ?" would misfire
         if LITIGE.search(low):
             intent = "complaint"
-        elif intent == "question" and HANDOFF_STRONG.search(low):
+        elif intent == "question" and HANDOFF_SAFE.search(low):
             intent = "handoff"
 
         if intent in ("complaint", "handoff"):
@@ -270,8 +274,8 @@ class CallSession:
             if self.has_contact() or name:
                 return self._ask_or_confirm_contact()
         if intent == "yes" and self.last_query:
-            return await self._answer(self.last_query, more=True)
-        return await self._answer(text)
+            return await self._answer(self.last_query, more=True, on_delta=on_delta)
+        return await self._answer(text, on_delta=on_delta)
 
     def _ask_or_confirm_contact(self) -> Turn:
         if not self.lead["name"] and not self.has_contact():
@@ -302,7 +306,7 @@ class CallSession:
         return Turn(txt, "handoff", flag="transfert", end=bool(number))
 
     # ---- RAG answer
-    async def _answer(self, query: str, more: bool = False) -> Turn:
+    async def _answer(self, query: str, more: bool = False, on_delta=None) -> Turn:
         s = get_settings()
         terms = tokens(query)
         full_query = query
@@ -351,7 +355,12 @@ class CallSession:
         hits = ret.hits[:4]
         sources = [self._src(h) for h in hits[:2]]
         text, mode, flag = None, "offline", None
-        if llm.enabled:
+        if llm.enabled and on_delta is not None:
+            # Realtime path: stream the LLM answer, the caller hears each sentence as it is generated.
+            text, used, mode, flag = await self._llm_answer_stream(full_query, hits, on_delta)
+            if text is None and mode != "out_of_scope":
+                text, used, mode, flag = await self._llm_answer(full_query, hits)
+        elif llm.enabled:
             text, used, mode, flag = await self._llm_answer(full_query, hits)
             if text is None and mode == "out_of_scope":
                 return self._out_of_scope(ret, full_query)
@@ -446,6 +455,42 @@ class CallSession:
             out, used = [hits[0].text[:300]], {hits[0].chunk_id}
         out = [o if o[-1] in ".!?" else o + "." for o in out]
         return " ".join(dict.fromkeys(out)), used
+
+    async def _llm_answer_stream(self, query: str, hits, on_delta) -> tuple[str | None, set[str], str, str | None]:
+        """Streaming variant: plain-text contract (fast to speak), same guardrails at the end.
+        The model must answer HORS_PERIMETRE verbatim when the excerpts don't contain the answer."""
+        s = get_settings()
+        agent, company = self.cfg["agent_name"], self.cfg["company_display"]
+        system = (
+            f"Tu es {agent}, agent vocal téléphonique de {company}. Ton : {self.cfg.get('tone', 'accueil')}. "
+            "Tu parles au téléphone : 1 à 3 phrases courtes, en français, sans liste ni markdown, texte simple (pas de JSON). "
+            "RÈGLES ABSOLUES : réponds uniquement avec les EXTRAITS fournis. N'invente jamais un tarif, un délai, un chiffre. "
+            "Si les extraits ne contiennent pas la réponse, réponds exactement : HORS_PERIMETRE."
+        )
+        ctx = "\n".join(f"[{h.chunk_id}] ({h.filename}, p.{h.page}) {h.text[:900]}" for h in hits)
+        history = "\n".join(f"{'Client' if e['role']=='caller' else agent}: {e['text']}" for e in self.transcript[-7:-1])
+        user = f"EXTRAITS:\n{ctx}\n\nHISTORIQUE:\n{history}\n\nQUESTION DU CLIENT: {query}"
+        buf = ""
+        try:
+            async for delta in llm.chat_stream(s.model_rag, system, user, max_tokens=400):
+                buf += delta
+                if on_delta:
+                    try:
+                        r = on_delta(delta)
+                        if asyncio.iscoroutine(r):
+                            await r
+                    except Exception:
+                        pass
+        except LLMError:
+            return None, set(), "extractive_fallback", "repli_extractif"
+        text = buf.strip()
+        if not text:
+            return None, set(), "extractive_fallback", "repli_extractif"
+        if text.upper().startswith("HORS_PERIMETRE"):
+            return None, set(), "out_of_scope", None
+        if not numbers_grounded(text, [h.text for h in hits]):
+            return None, set(), "extractive_fallback", "repli_extractif"
+        return text, {h.chunk_id for h in hits}, "llm_stream", None
 
     async def _llm_answer(self, query: str, hits) -> tuple[str | None, set[str], str, str | None]:
         s = get_settings()

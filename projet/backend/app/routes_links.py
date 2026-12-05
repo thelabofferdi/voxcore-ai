@@ -260,7 +260,12 @@ async def ws_public(ws: WebSocket, slug: str):
                 if turns > 60:
                     await ws.send_json({"type": "timeout"})
                     break
-                turn = await sess.turn(msg["text"][:500])
+                async def _emit(d):
+                    try:
+                        await ws.send_json({"type": "agent_delta", "text": d})
+                    except Exception:
+                        pass
+                turn = await sess.turn(msg["text"][:500], on_delta=_emit)
                 await ws.send_json({"type": "agent", "text": turn.text, "action": turn.action, "end": turn.end})
                 if sess.handoff and turn.action == "handoff" and sess.handoff.get("number"):
                     await ws.send_json({"type": "handoff", "number": sess.handoff["number"]})
