@@ -89,6 +89,8 @@ def test_llm_escalation_then_ok(monkeypatch):
 
     async def fake(self, model, system, user, max_tokens=500):
         seen.append(model)
+        if "classifieur" in system:
+            return {"intent": "question"}  # intent classifier call
         if model != "big/model":
             return {"nope": 1}  # bad JSON contract -> replay on the stronger model
         ids = [l[1:l.index("]")] for l in user.splitlines() if l.startswith("[")]
@@ -96,7 +98,7 @@ def test_llm_escalation_then_ok(monkeypatch):
 
     monkeypatch.setattr(llm_mod.LLM, "chat_json", fake)
     t = run(CallSession(CFG, idx, TEN).turn("Quel est le tarif d'une campagne vidéo ?"))
-    assert seen == [get_settings().model_rag, "big/model"] and t.mode == "llm_escalated" and "150 000" in t.text
+    assert seen == [get_settings().model_rag, get_settings().model_rag, "big/model"] and t.mode == "llm_escalated" and "150 000" in t.text
     get_settings.cache_clear()
 
 

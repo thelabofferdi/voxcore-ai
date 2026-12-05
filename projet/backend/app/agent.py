@@ -5,6 +5,7 @@ and a config dict and returns Turn objects. Every factual sentence the agent spe
 retrieved excerpt (extractive offline mode) or from an LLM that is told to use only those excerpts
 and whose output is then checked (ids must exist, every number must appear in the excerpts).
 """
+import json
 import re
 import time
 from dataclasses import dataclass, field
@@ -54,6 +55,11 @@ _GENERIC_OFFER_RE = re.compile(
     r"|de quoi (parlez|vous occupez)"
     r"|que vendez.vous"
 )
+# Robust fallback: ANY phrasing asking what the company offers ("dis-moi ce que vous proposez",
+# "l'agence Étoile fait quoi comme service") = offer word + second person. Never refuse those when
+# the tenant has documents: answer with the catalogue overview instead of "hors périmètre".
+_OFFER_WORDS_RE = re.compile(r"propose|proposez|offre|offrons|service|prestation|catalogue|vendez|activite|metier", re.I)
+_ABOUT_US_RE = re.compile(r"\b(vous|votre|vos|l.?agence|l.?entreprise|la societe|la boite|vous meme)\b", re.I)
 
 REPEAT_RE = re.compile(r"^(hein|quoi|pardon|repete|repite|répète|repetez|répétez|vous pouvez repeter|j'ai pas compris|j ai pas compris|pouvez vous repeter|comment)\s*[.?!]?$", re.I)
 VAGUE_RE = re.compile(r"\b(il|elle|ca|cela|ceci|ce produit|c'est|combien|ça|ça coute|livrez|livraison la|où|quand)\b", re.I)
@@ -178,33 +184,92 @@ class CallSession:
         )
         return res
 
+    async def _classify(self, text: str, low: str) -> str:
+        """Semantic intent routing: the LLM reads the turn and decides what the caller means
+        (greeting, smalltalk, repeat, goodbye, handoff, complaint, yes, no, contact, question).
+        Regexes remain as fallback when the LLM is off or fails, and as a safety net for
+        complaint/handoff which must never be missed."""
+        if llm.enabled:
+            try:
+                d = await llm.chat_json(
+                    get_settings().model_rag,
+                    "Tu es le classifieur d'intents d'un agent vocal téléphonique. Réponds UNIQUEMENT en JSON strict: "
+                    '{"intent": un parmi greeting, smalltalk, repeat, goodbye, handoff, complaint, yes, no, contact, question}. '
+                    'greeting = salutation pure (bonjour, bonsoir, salut, allo). smalltalk = salutation avec question (« ça va ? », "comment tu vas") '
+                    'ou aparté poli (météo, "tu es un robot ?", "qui es-tu ?" — même si le mot "humain" apparaît, ce n\'est PAS un handoff). '
+                    'repeat = demande de répéter la dernière phrase. goodbye = fin d\'appel (au revoir, merci c\'est tout). '
+                    "handoff = demande explicite de parler à un conseiller/une personne humaine maintenant (\"passez-moi quelqu'un\"). complaint = réclamation/litige. "
+                    "yes/no = réponse oui/non à une question de l'agent. contact = donne un nom, téléphone ou e-mail. "
+                    "question = tout le reste (demande d'information).",
+                    f"Historique récent: {json.dumps(self.transcript[-3:], ensure_ascii=False)[:400]}\nTour du client: {text}",
+                    max_tokens=120,
+                )
+                intent = d.get("intent")
+                if intent in ("greeting", "smalltalk", "repeat", "goodbye", "handoff", "complaint", "yes", "no", "contact", "question"):
+                    return intent
+            except LLMError:
+                pass
+        # offline / fallback: regex mapping
+        if LITIGE.search(low):
+            return "complaint"
+        if HANDOFF_STRONG.search(low):
+            return "handoff"
+        if REPEAT_RE.match(low):
+            return "repeat"
+        if GOODBYE.search(low) and len(tokens(text)) <= 4:
+            return "goodbye"
+        if GREETING_ONLY.match(low):
+            return "greeting"
+        if PHONE.search(text) or EMAIL.search(text) or NAME_STRONG.search(text):
+            return "contact"
+        if YES.match(low):
+            return "yes"
+        if NO.match(low):
+            return "no"
+        for pat, _ in SMALLTALK:
+            if pat.search(low):
+                return "smalltalk"
+        return "question"
+
     async def _route(self, text: str, low: str) -> Turn:
         name = self.lead["name"]
         pending, self.pending = self.pending, None
+        intent = await self._classify(text, low)
+        # safety net: a complaint is always honored; a handoff regex only overrides when the
+        # classifier was unsure (question) — otherwise "robot ou un humain ?" would misfire
+        if LITIGE.search(low):
+            intent = "complaint"
+        elif intent == "question" and HANDOFF_STRONG.search(low):
+            intent = "handoff"
 
-        if LITIGE.search(low) or HANDOFF_STRONG.search(low):
-            return self._do_handoff(litige=bool(LITIGE.search(low)))
-        if GREETING_ONLY.match(low):
-            return Turn("Je vous écoute.", "smalltalk")
+        if intent in ("complaint", "handoff"):
+            return self._do_handoff(litige=(intent == "complaint"))
+        if intent == "goodbye":
+            who = f" {name}" if name else ""
+            hour = self.clock().astimezone(LOCAL_TZ).hour
+            daypart = "bonne soirée" if hour >= 18 else "bonne journée"
+            tail = f" Un conseiller vous rappellera {self._callback_phrase()}." if self.out_of_scope or self.lead_offered and self.has_contact() else ""
+            return Turn(f"Merci{who} pour votre appel, et {daypart} !{tail}", "goodbye", end=True)
+        if intent == "repeat":
+            last = next((e["text"] for e in reversed(self.transcript) if e["role"] == "agent" and e.get("kind") != "greeting"), None)
+            return Turn(f"Je disais : {last}" if last else "Je n'ai encore rien dit, je vous écoute.", "smalltalk")
+        if intent == "greeting":
+            hour = self.clock().astimezone(LOCAL_TZ).hour
+            return Turn("Bonsoir ! Je vous écoute." if hour >= 18 else "Bonjour ! Je vous écoute.", "smalltalk")
+        if intent == "smalltalk":
+            for pat, tpl in SMALLTALK:
+                if pat.search(low):
+                    return Turn(tpl.format(agent=self.cfg["agent_name"], company=self.cfg["company_display"]), "smalltalk")
+            return Turn(f"Je suis {self.cfg['agent_name']}, chez {self.cfg['company_display']}. Que puis-je faire pour vous ?", "smalltalk")
         if pending == "lead_offer":
-            if NO.match(low):
+            if intent == "no" or NO.match(low):
                 return Turn("Très bien, pas de souci. Puis-je vous aider sur autre chose ?", "smalltalk")
-            if YES.match(low) or self.has_contact():
+            if intent == "yes" or self.has_contact():
                 return self._ask_or_confirm_contact()
         if pending == "contact":
             if self.has_contact() or name:
                 return self._ask_or_confirm_contact()
-        if GOODBYE.search(low) and len(tokens(text)) <= 4:
-            who = f" {name}" if name else ""
-            tail = f" Un conseiller vous rappellera {self._callback_phrase()}." if self.out_of_scope or self.lead_offered and self.has_contact() else ""
-            return Turn(f"Merci{who} pour votre appel, et bonne journée !{tail}", "goodbye", end=True)
-        if REPEAT_RE.match(low):
-            last = next((e["text"] for e in reversed(self.transcript) if e["role"] == "agent" and e.get("kind") != "greeting"), None)
-            return Turn(f"Je disais : {last}" if last else "Je n'ai encore rien dit, je vous écoute.", "smalltalk")
-        for pat, tpl in SMALLTALK:
-            if pat.search(low):
-                return Turn(tpl.format(agent=self.cfg["agent_name"], company=self.cfg["company_display"]), "smalltalk")
-        if YES.match(low) and self.last_query:
+        if intent == "yes" and self.last_query:
             return await self._answer(self.last_query, more=True)
         return await self._answer(text)
 
@@ -249,27 +314,39 @@ class CallSession:
 
         qvec = await embeddings.embed_query(full_query) if self.index.vectors else None  # skip the API call when nothing is embedded
         ret = self.index.search(full_query, query_vec=qvec)
-        # Generic "what do you offer?" questions ("quels services ?", "vous faites quoi ?") rarely match
-        # the corpus lexically: re-query with pure offer vocabulary so the catalogue chunks surface,
-        # and let the LLM summarise them (its out_of_scope guardrail still applies).
-        if _GENERIC_OFFER_RE.search(fold(full_query)):
-            alt = self.index.search("offres tarifs catalogue prestations", query_vec=qvec)
+        # Generic "what do you offer?" questions ("quels services ?", "dis-moi ce que vous proposez…")
+        # rarely match the corpus lexically: re-query with pure offer vocabulary so the catalogue
+        # chunks surface, and let the LLM summarise them (its out_of_scope guardrail still applies).
+        generic_offer = bool(_GENERIC_OFFER_RE.search(fold(full_query))) or bool(
+            _OFFER_WORDS_RE.search(low_q) and _ABOUT_US_RE.search(low_q)
+        )
+        if generic_offer:
+            alt = self.index.search("offres tarifs catalogue prestations services", query_vec=qvec)
             if alt.hits:
                 ret = Retrieval(alt.hits, max(alt.confidence, s.min_coverage), alt.query_terms, alt.unknown_terms)
         self.last_query = full_query
         if not ret.hits or ret.confidence < s.min_coverage:
-            # Ambiguous short question ("c'est combien ?", "et la livraison ?"): ask which offer
-            # instead of refusing — propose the catalogue headings as choices (once per call).
-            if VAGUE_RE.search(low_q) and not self._clarified:
-                self._clarified = True
-                heads = []
-                for r in self.index.rows:
-                    h = (r.get("heading") or "").strip()
-                    if h and h not in heads and len(heads) < 4:
-                        heads.append(h)
-                if heads:
-                    return Turn("De quel service parlez-vous exactement ? " + " · ".join(heads) + " ?", "clarify")
-            return self._out_of_scope(ret, full_query)
+            # Never refuse a question about our own offer when we have a catalogue: fall back to a
+            # broad overview of the indexed documents.
+            if generic_offer and self.index.rows:
+                alt = self.index.search("offres", k=6)
+                if alt.hits:
+                    ret = Retrieval(alt.hits, s.min_coverage, alt.query_terms, alt.unknown_terms)
+            if ret.hits and ret.confidence >= s.min_coverage:
+                pass  # proceed to answer below
+            else:
+                # Ambiguous short question ("c'est combien ?", "et la livraison ?"): ask which offer
+                # instead of refusing — propose the catalogue headings as choices (once per call).
+                if VAGUE_RE.search(low_q) and not self._clarified:
+                    self._clarified = True
+                    heads = []
+                    for r in self.index.rows:
+                        h = (r.get("heading") or "").strip()
+                        if h and h not in heads and len(heads) < 4:
+                            heads.append(h)
+                    if heads:
+                        return Turn("De quel service parlez-vous exactement ? " + " · ".join(heads) + " ?", "clarify")
+                return self._out_of_scope(ret, full_query)
 
         hits = ret.hits[:4]
         sources = [self._src(h) for h in hits[:2]]
