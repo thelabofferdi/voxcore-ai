@@ -9,6 +9,7 @@ import { api, linkUrl } from "../../lib/api";
 import type { Agent, CallLink, MemoryOverview, Onboarding } from "../../lib/types";
 import { num } from "../../lib/format";
 import { PageHead, Segmented, Spinner, useAsync, useToast } from "../../ui";
+import Jako from "../../ui/Jako";
 import UploadZone from "../memory/UploadZone";
 import "./wizard.css";
 
@@ -68,7 +69,10 @@ export default function Wizard() {
         kicker="Prise en main"
         title="Être en ligne en 4 étapes"
         sub="Chaque étape se reprend plus tard : la progression est enregistrée au fil de l'eau."
-        actions={ob ? <span className={`badge ${allDone ? "badge-ok" : "badge-primary"}`}><i />{ob.done}/{ob.total} étapes</span> : undefined}
+        actions={<>
+        {ob && <span className={`badge ${allDone ? "badge-ok" : "badge-primary"}`}><i />{ob.done}/{ob.total} étapes</span>}
+        <Jako mood={allDone ? "happy" : "thinking"} size={54} />
+      </>}
       />
 
       {loading && <Spinner label="Chargement de votre progression…" />}

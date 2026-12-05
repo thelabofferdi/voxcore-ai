@@ -7,7 +7,10 @@ import { api, ApiError } from "../../lib/api";
 import { clock } from "../../lib/format";
 import { useCall } from "../../lib/useCall";
 import type { PublicInfo } from "../../lib/types";
-import { Orb, Spinner } from "../../ui";
+import { Spinner } from "../../ui";
+import Jako, { type JakoMood } from "../../ui/Jako";
+
+const ORB_MOOD: Record<string, JakoMood> = { speaking: "speaking", thinking: "thinking", listening: "listening", idle: "idle", off: "sleeping" };
 import "./public.css";
 
 const ROLE: Record<string, string> = { accueil: "Accueil & renseignements", prospection: "Conseil commercial", sav: "Service après-vente" };
@@ -122,7 +125,7 @@ export default function PublicCall() {
           {phase === "idle" && (
             <div className="pc-body fill">
               <div className="pc-pre">
-                <div className="pc-avatar"><Orb size={124} state="idle" /></div>
+                <div className="pc-avatar"><Jako mood="idle" size={124} /></div>
                 <h1 className="pc-co">{info?.company}</h1>
                 <p className="pc-who"><b>{info?.agent_name}</b> · {role}</p>
                 <div className="pc-badges">
@@ -160,7 +163,7 @@ export default function PublicCall() {
             <div className="pc-body center">
               <div className="pc-ring">
                 <i /><i /><i />
-                <Orb size={132} state="thinking" />
+                <Jako mood="thinking" size={132} />
               </div>
               <h2 className="pc-ring-txt">{phase === "ringing" ? "Appel en cours…" : "Connexion…"}</h2>
               <p className="pc-ring-sub">{info?.agent_name} décroche dans un instant.</p>
@@ -176,7 +179,7 @@ export default function PublicCall() {
             <div className="pc-body">
               <div className="pc-live">
                 <div className="pc-stage">
-                  <Orb size={148} state={orb} />
+                  <Jako mood={ORB_MOOD[orb] ?? "listening"} size={148} />
                   <p className="pc-state"><b>{agent?.agent_name ?? info?.agent_name}</b> · {stateLabel}</p>
                 </div>
 

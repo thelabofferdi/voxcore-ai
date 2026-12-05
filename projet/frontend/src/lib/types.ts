@@ -53,7 +53,7 @@ export type CallLink = {
 export type PublicInfo = { company: string; agent_name: string; tone: string; city: string; available: boolean; reason: string | null; can_transfer: boolean; transfer_number: string | null; open_now: boolean; label: string };
 export type VoiceCaps = { stt: boolean; tts: boolean; provider: string; models: { stt: string; tts: string; voice: string }; fallback: string };
 export type SystemInfo = {
-  ai_mode: "demo" | "rodiumai"; ocr: { available: boolean; engine: string | null; languages: string[] }; formats: string[]; max_upload_mb: number;
+  ai_mode: "demo" | "rodiumai" | "mistral"; ocr: { available: boolean; engine: string | null; languages: string[] }; formats: string[]; max_upload_mb: number;
   voice?: VoiceCaps; webhook_url?: string;
   models: { rag: string; voice: string; summary: string; stt?: string; tts?: string; embed?: string };
 };

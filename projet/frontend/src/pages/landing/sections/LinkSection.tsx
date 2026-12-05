@@ -2,7 +2,7 @@ import { Check, Globe, IdCard, Link2, MessageCircle, PhoneOff } from "lucide-rea
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import Jako from "../mascot/Jako";
+import Jako from "../../../ui/Jako";
 import { Guide, Reveal, Section } from "./kit";
 
 export default function LinkSection() {

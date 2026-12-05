@@ -1,5 +1,5 @@
 import { CircleHelp } from "lucide-react";
-import Jako from "../mascot/Jako";
+import Jako from "../../../ui/Jako";
 import Faq from "../rare/faq";
 import { Reveal } from "./kit";
 

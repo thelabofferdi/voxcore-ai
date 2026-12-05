@@ -2,7 +2,7 @@ import { ArrowRight, CheckCircle2, FileText, Mic, Pause, Play, ShieldCheck } fro
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../../lib/auth";
-import Jako, { type JakoMood } from "../mascot/Jako";
+import Jako, { type JakoMood } from "../../../ui/Jako";
 import AiStatus from "../rare/ai-status";
 import FluidOrb from "../rare/fluid-orb";
 import StreamingResponse from "../rare/streaming-response";

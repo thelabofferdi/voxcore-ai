@@ -1,5 +1,5 @@
 import "./fonts.css";
-import Jako, { type JakoMood } from "./mascot/Jako";
+import Jako, { type JakoMood } from "../../ui/Jako";
 
 const MOODS: JakoMood[] = ["idle", "speaking", "listening", "thinking", "sleeping", "happy", "alert"];
 /** Brand sheet for the mascot (route /mascotte). */

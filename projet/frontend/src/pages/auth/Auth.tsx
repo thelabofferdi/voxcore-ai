@@ -2,7 +2,8 @@ import { ArrowLeft, ArrowRight, Building2, Check, Eye, EyeOff, Headphones, Loade
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../lib/auth";
-import { Logo, Orb } from "../../ui";
+import { Logo } from "../../ui";
+import Jako from "../../ui/Jako";
 import "./auth.css";
 
 const CITIES = ["Cotonou", "Lomé", "Porto-Novo", "Parakou", "Autre"];
@@ -81,7 +82,7 @@ export default function Auth({ mode }: { mode: "login" | "signup" }) {
           <p>
             Un agent qui connaît vos offres, répond 24 h/24 avec vos documents, et vous laisse chaque appel en trace écrite.
           </p>
-          <div className="au-orb"><Orb size={134} state={signup ? "idle" : "listening"} /></div>
+          <div className="au-orb"><Jako mood={signup ? "thinking" : "listening"} size={134} /></div>
         </div>
 
         <ul className="au-assure">

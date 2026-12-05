@@ -1,7 +1,7 @@
 import { ArrowRight, Mic } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Logo } from "../../../ui";
-import Jako from "../mascot/Jako";
+import Jako from "../../../ui/Jako";
 import { Reveal } from "./kit";
 
 export function FinalCta() {

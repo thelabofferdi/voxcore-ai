@@ -6,6 +6,7 @@ import { useAuth } from "../../lib/auth";
 import { dayLabel, dur, hhmm, MOTIVES, num, OUTCOMES, timeAgo } from "../../lib/format";
 import type { Call, CallLink, Onboarding, Stats } from "../../lib/types";
 import { Badge, Orb, PageHead, Segmented, Spinner, useAsync, useToast } from "../../ui";
+import Jako from "../../ui/Jako";
 import { ErrState, hourLabel, hoursRange, isOffHour } from "./_shared";
 import "./dash.css";
 
@@ -58,7 +59,10 @@ export default function Dashboard() {
           Votre agent a pris <b>{s ? num(s.calls) : "…"}</b> appel{s && s.calls > 1 ? "s" : ""} ces {days} derniers jours. Voici ce qu'il faut en retenir.
         </>
       }
-      actions={<Segmented label="Période analysée" value={String(days)} onChange={(v) => setDays(Number(v))} options={PERIODS} />}
+      actions={<>
+        <Jako mood={s && s.calls > 0 ? "happy" : "idle"} size={54} />
+        <Segmented label="Période analysée" value={String(days)} onChange={(v) => setDays(Number(v))} options={PERIODS} />
+      </>}
     />
   );
 

@@ -75,3 +75,6 @@
   .au-back span { display: none; }
   .au-back { padding: 8px; }
 }
+
+.au-jako { display: flex; justify-content: center; margin-bottom: 4px; }
+.au-jako .jk { width: 110px; height: auto; }

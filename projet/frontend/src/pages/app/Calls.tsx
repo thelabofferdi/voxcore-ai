@@ -5,6 +5,7 @@ import { api } from "../../lib/api";
 import { csv, dayLabel, downloadIcs, dur, fullDate, gcalUrl, hhmm, MOTIVES, num, OUTCOMES } from "../../lib/format";
 import type { Call, CallLink } from "../../lib/types";
 import { Badge, Empty, PageHead, Spinner, useAsync, useToast } from "../../ui";
+import Jako from "../../ui/Jako";
 import { ErrState, FlagChip, JsonView, SourceChips, copyText } from "./_shared";
 import "./calls.css";
 
@@ -197,7 +198,7 @@ export default function Calls() {
 
       {list.data && items.length === 0 && (
         <div className="card">
-          <Empty icon={<CalendarClock size={22} />} title={filtered ? "Aucun appel ne correspond" : "Aucun appel pour l'instant"}>
+          <Empty icon={<Jako mood={filtered ? "thinking" : "sleeping"} size={110} title="" />} title={filtered ? "Aucun appel ne correspond" : "Aucun appel pour l'instant"}>
             {filtered
               ? "Essayez un autre filtre, ou réinitialisez la recherche."
               : "Dès qu'un client parle à votre agent, l'appel apparaît ici avec sa transcription et son résumé. Vous pouvez aussi lancer un appel de test depuis l'atelier."}

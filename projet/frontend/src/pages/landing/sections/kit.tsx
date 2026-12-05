@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import Jako, { type JakoMood } from "../mascot/Jako";
+import Jako, { type JakoMood } from "../../../ui/Jako";
 
 /** Fades a block in once, the first time it enters the viewport. */
 export function useReveal<T extends HTMLElement>() {

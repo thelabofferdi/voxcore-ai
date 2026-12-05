@@ -6,6 +6,7 @@ import { useAuth } from "../lib/auth";
 import type { Onboarding } from "../lib/types";
 import { useTheme } from "../lib/theme";
 import { Logo } from "../ui";
+import Jako from "../ui/Jako";
 import { CommandPalette } from "./CommandPalette";
 import "./shell.css";
 
@@ -56,6 +57,9 @@ export default function Shell() {
             </NavLink>
           ))}
         </nav>
+        {!collapsed && (
+          <div className="rail-jako" aria-hidden="true"><Jako mood="idle" size={86} /></div>
+        )}
         <div className="rail-foot">
           {todo && (
             <NavLink to="/app/demarrage" className="rail-card">

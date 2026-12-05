@@ -6,7 +6,10 @@ import { useAuth } from "../../lib/auth";
 import { clock, dur, MOTIVES, OUTCOMES } from "../../lib/format";
 import type { SystemInfo } from "../../lib/types";
 import { useCall } from "../../lib/useCall";
-import { Badge, Orb, PageHead, Switch, useAsync, useToast } from "../../ui";
+import { Badge, PageHead, Switch, useAsync, useToast } from "../../ui";
+import Jako, { type JakoMood } from "../../ui/Jako";
+
+const ORB_MOOD: Record<string, JakoMood> = { speaking: "speaking", thinking: "thinking", listening: "listening", idle: "idle", off: "sleeping" };
 import { ErrState, FlagChip, JsonView, SourceChips, copyText } from "./_shared";
 import "./atelier.css";
 
@@ -58,8 +61,8 @@ export default function Atelier() {
         }
         actions={
           sys.data && (
-            <Badge tone={sys.data.ai_mode === "rodiumai" ? "ok" : "neutral"} dot={false}>
-              <Cpu size={13} /> {sys.data.ai_mode === "rodiumai" ? "RodiumAi" : "Hors-ligne"}
+            <Badge tone={sys.data.ai_mode === "demo" ? "neutral" : "ok"} dot={false}>
+              <Cpu size={13} /> {sys.data.ai_mode === "demo" ? "Hors-ligne" : sys.data.ai_mode === "mistral" ? "Mistral" : "RodiumAi"}
             </Badge>
           )
         }
@@ -70,7 +73,7 @@ export default function Atelier() {
         {/* ------------------------------------------------------- call panel */}
         <section className="card-glass at-panel">
           <div className="at-orb">
-            <Orb size={148} state={call.orb} />
+            <Jako mood={ORB_MOOD[call.orb] ?? "idle"} size={152} />
           </div>
           <div className="at-status" aria-live="polite">
             <span className={`at-status-t ${live ? "on" : ""}`}>{status}</span>
