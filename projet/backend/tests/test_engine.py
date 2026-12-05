@@ -106,6 +106,7 @@ def test_llm_escalation_then_ok(monkeypatch):
 def test_llm_http_contract(monkeypatch):
     """The client speaks OpenAI-compatible chat/completions with JSON mode and a Bearer key."""
     monkeypatch.setenv("VOXCORE_RODIUM_API_KEY", "secret-k")
+    monkeypatch.setenv("VOXCORE_PROVIDER", "rodiumai")
     get_settings.cache_clear()
     captured = {}
 
@@ -118,6 +119,7 @@ def test_llm_http_contract(monkeypatch):
     out = run(llm_mod.llm.chat_json("m/x", "sys", "usr"))
     assert out == {"ok": True} and captured["url"].endswith("/chat/completions") and captured["auth"] == "Bearer secret-k"
     assert b'"json_object"' in captured["body"]
+    monkeypatch.delenv("VOXCORE_PROVIDER")
     get_settings.cache_clear()
 
 

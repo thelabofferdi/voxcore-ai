@@ -1,12 +1,15 @@
-"""Server-side voice through RodiumAi's OpenAI-compatible audio endpoints:
-  POST /v1/audio/transcriptions  (STT)   and   POST /v1/audio/speech  (TTS).
+"""Server-side voice. STT: POST /audio/transcriptions, TTS: POST /audio/speech.
+Backends resolved by config (voice_backend): Mistral Voxtral (default when a Mistral key is
+set), Deepgram, or RodiumAi's OpenAI-compatible audio endpoints.
 
 No API key (or a failing call) => VoiceError, and the frontend falls back to the browser's
 Web Speech API, so a call is never blocked by the voice provider.
 """
+import base64
+
 import httpx
 
-from .config import get_settings
+from .config import get_settings, voice_backend
 
 
 class VoiceError(RuntimeError):
@@ -15,20 +18,32 @@ class VoiceError(RuntimeError):
 
 def available() -> dict:
     s = get_settings()
-    dg = bool(s.deepgram_api_key)
-    rd = bool(s.rodium_api_key)
-    on = dg or rd
+    name, _, _ = voice_backend(s)
+    on = name != "none"
+    models = {
+        "stt": {"mistral": s.model_stt_mistral, "deepgram": s.model_stt_deepgram, "rodiumai": s.model_stt}[name] if on else "",
+        "tts": {"mistral": s.model_tts_mistral, "deepgram": s.model_tts_deepgram, "rodiumai": s.model_tts}[name] if on else "",
+        "voice": {"mistral": s.tts_voice_mistral, "deepgram": "", "rodiumai": s.tts_voice}[name] if on else "",
+    }
     return {
         "stt": on,
         "tts": on,
-        "provider": "deepgram" if dg else ("rodiumai" if rd else "none"),
-        "models": {
-            "stt": s.model_stt_deepgram if dg else s.model_stt,
-            "tts": s.model_tts_deepgram if dg else s.model_tts,
-            "voice": s.tts_voice,
-        },
+        "provider": name,
+        "models": models,
         "fallback": "browser-web-speech",
     }
+
+
+async def _stt_mistral(base: str, key: str, s, audio: bytes, filename: str, content_type: str) -> tuple[str, float | None]:
+    async with httpx.AsyncClient(timeout=60.0) as c:
+        r = await c.post(
+            base + "/audio/transcriptions",
+            headers={"Authorization": f"Bearer {key}"},
+            files={"file": (filename or "audio.webm", audio, content_type or "application/octet-stream")},
+            data={"model": s.model_stt_mistral, "language": "fr"},
+        )
+        r.raise_for_status()
+    return (r.json().get("text") or "").strip(), None  # Voxtral batch returns no per-utterance confidence
 
 
 async def _stt_deepgram(s, audio: bytes, content_type: str) -> tuple[str, float | None]:
@@ -48,22 +63,19 @@ async def _stt_deepgram(s, audio: bytes, content_type: str) -> tuple[str, float 
 async def stt_full(audio: bytes, filename: str, content_type: str) -> dict:
     """STT with the provider's confidence score, so the caller can ask for a repeat when unsure."""
     s = get_settings()
-    if s.deepgram_api_key:
+    name, base, key = voice_backend(s)
+    if name == "none":
+        raise VoiceError("Voix serveur non configurée : aucune clé (Mistral, Deepgram ou RodiumAi).")
+    if name == "mistral":
+        text, conf = await _stt_mistral(base, key, s, audio, filename, content_type)
+    elif name == "deepgram":
         text, conf = await _stt_deepgram(s, audio, content_type)
-        return {"text": text, "confidence": conf}
-    text = await stt(audio, filename, content_type)
-    return {"text": text, "confidence": None}
+    else:
+        text, conf = await _stt_rodiumai(s, audio, filename, content_type), None
+    return {"text": text, "confidence": conf}
 
 
-async def stt(audio: bytes, filename: str, content_type: str) -> str:
-    s = get_settings()
-    if not s.deepgram_api_key and not s.rodium_api_key:
-        raise VoiceError("Voix serveur non configurée : pas de clé (VOXCORE_DEEPGRAM_API_KEY ou VOXCORE_RODIUM_API_KEY).")
-    if not audio:
-        raise VoiceError("Audio vide.")
-    if s.deepgram_api_key:
-        text, _conf = await _stt_deepgram(s, audio, content_type)
-        return text
+async def _stt_rodiumai(s, audio: bytes, filename: str, content_type: str) -> str:
     async with httpx.AsyncClient(timeout=60.0) as c:
         r = await c.post(
             s.rodium_api_base.rstrip("/") + "/audio/transcriptions",
@@ -73,6 +85,25 @@ async def stt(audio: bytes, filename: str, content_type: str) -> str:
         )
         r.raise_for_status()
     return (r.json().get("text") or "").strip()
+
+
+async def stt(audio: bytes, filename: str, content_type: str) -> str:
+    if not audio:
+        raise VoiceError("Audio vide.")
+    d = await stt_full(audio, filename, content_type)
+    return d["text"]
+
+
+async def _tts_mistral(base: str, key: str, s, text: str) -> bytes:
+    """Voxtral TTS returns JSON {"audio_data": <base64 mp3>}."""
+    async with httpx.AsyncClient(timeout=60.0) as c:
+        r = await c.post(
+            base + "/audio/speech",
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            json={"model": s.model_tts_mistral, "input": text, "voice": s.tts_voice_mistral},
+        )
+        r.raise_for_status()
+    return base64.b64decode(r.json()["audio_data"])
 
 
 async def _tts_deepgram(s, text: str) -> bytes:
@@ -86,31 +117,39 @@ async def _tts_deepgram(s, text: str) -> bytes:
     return r.content
 
 
+async def _tts_rodiumai(s, text: str) -> bytes:
+    async with httpx.AsyncClient(timeout=60.0) as c:
+        r = await c.post(
+            s.rodium_api_base.rstrip("/") + "/audio/speech",
+            headers={"Authorization": f"Bearer {s.rodium_api_key}"},
+            json={"model": s.model_tts, "voice": s.tts_voice, "input": text, "response_format": "mp3"},
+        )
+        r.raise_for_status()
+    return r.content
+
+
 _tts_cache: dict[str, bytes] = {}  # text -> audio bytes: greetings/closers repeat constantly, cache them
 
 
 async def tts(text: str) -> bytes:
     s = get_settings()
-    if not s.deepgram_api_key and not s.rodium_api_key:
-        raise VoiceError("Voix serveur non configurée : pas de clé (VOXCORE_DEEPGRAM_API_KEY ou VOXCORE_RODIUM_API_KEY).")
+    name, base, key = voice_backend(s)
+    if name == "none":
+        raise VoiceError("Voix serveur non configurée : aucune clé (Mistral, Deepgram ou RodiumAi).")
     text = (text or "").strip()[:4000]
     if not text:
         raise VoiceError("Texte vide.")
-    key = f"{s.model_tts_deepgram if s.deepgram_api_key else s.model_tts}|{text}"
-    if key in _tts_cache:
-        return _tts_cache[key]
-    if s.deepgram_api_key:
+    model = {"mistral": s.model_tts_mistral, "deepgram": s.model_tts_deepgram, "rodiumai": s.model_tts}[name]
+    key_cache = f"{name}|{model}|{text}"
+    if key_cache in _tts_cache:
+        return _tts_cache[key_cache]
+    if name == "mistral":
+        audio = await _tts_mistral(base, key, s, text)
+    elif name == "deepgram":
         audio = await _tts_deepgram(s, text)
     else:
-        async with httpx.AsyncClient(timeout=60.0) as c:
-            r = await c.post(
-                s.rodium_api_base.rstrip("/") + "/audio/speech",
-                headers={"Authorization": f"Bearer {s.rodium_api_key}"},
-                json={"model": s.model_tts, "voice": s.tts_voice, "input": text, "response_format": "mp3"},
-            )
-            r.raise_for_status()
-        audio = r.content
+        audio = await _tts_rodiumai(s, text)
     if len(_tts_cache) > 200:
         _tts_cache.clear()
-    _tts_cache[key] = audio
+    _tts_cache[key_cache] = audio
     return audio

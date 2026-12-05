@@ -1,15 +1,14 @@
-"""Semantic reranking on top of BM25, via RodiumAi /v1/embeddings.
-
-Disabled without an API key (pure BM25, current behaviour). Vectors are stored per chunk in a
-dedicated table, so existing databases need no migration. At query time only the query vector
-costs one API call; chunk vectors are read from the database.
+"""Semantic reranking on top of BM25, via the resolved LLM provider's /v1/embeddings
+(Mistral mistral-embed, or RodiumAi). Disabled without an API key (pure BM25). Vectors are
+stored per chunk in a dedicated table, so existing databases need no migration. At query time
+only the query vector costs one API call; chunk vectors are read from the database.
 """
 import math
 
 import httpx
 from sqlalchemy import select
 
-from .config import get_settings
+from .config import embed_model, get_settings, llm_backend
 from .db import Chunk, ChunkEmbedding, SessionLocal
 
 
@@ -18,11 +17,15 @@ class EmbedError(RuntimeError):
 
 
 def enabled() -> bool:
-    return bool(get_settings().rodium_api_key)
+    return llm_backend(get_settings())[0] != "none"
 
 
 def _headers() -> dict:
-    return {"Authorization": f"Bearer {get_settings().rodium_api_key}"}
+    return {"Authorization": f"Bearer {llm_backend(get_settings())[2]}"}
+
+
+def _base() -> str:
+    return llm_backend(get_settings())[1]
 
 
 def embed_sync(texts: list[str]) -> list[list[float]]:
@@ -30,16 +33,16 @@ def embed_sync(texts: list[str]) -> list[list[float]]:
     if not texts:
         return []
     s = get_settings()
-    if not s.rodium_api_key:
-        raise EmbedError("pas de clé RodiumAi")
+    if not enabled():
+        raise EmbedError("pas de clé API configurée")
     out: list[list[float]] = []
     for i in range(0, len(texts), 32):
         batch = texts[i : i + 32]
         with httpx.Client(timeout=30.0) as c:
             r = c.post(
-                s.rodium_api_base.rstrip("/") + "/embeddings",
+                _base() + "/embeddings",
                 headers=_headers(),
-                json={"model": s.model_embed, "input": batch},
+                json={"model": embed_model(s), "input": batch},
             )
             r.raise_for_status()
             data = sorted(r.json()["data"], key=lambda e: e["index"])
@@ -50,14 +53,14 @@ def embed_sync(texts: list[str]) -> list[list[float]]:
 async def embed_query(text: str) -> list[float] | None:
     """One embedding for a caller question (async path, inside the WebSocket handler). None => BM25 only."""
     s = get_settings()
-    if not s.rodium_api_key:
+    if not enabled():
         return None
     try:
         async with httpx.AsyncClient(timeout=s.llm_timeout_s) as c:
             r = await c.post(
-                s.rodium_api_base.rstrip("/") + "/embeddings",
+                _base() + "/embeddings",
                 headers=_headers(),
-                json={"model": s.model_embed, "input": [text[:2000]]},
+                json={"model": embed_model(s), "input": [text[:2000]]},
             )
             r.raise_for_status()
             return r.json()["data"][0]["embedding"]
@@ -76,7 +79,7 @@ def index_document_embeddings(doc_id: str) -> int:
                 return 0
             texts = [(c.heading + " " + c.text).strip()[:2000] for c in doc_chunks]
             vecs = embed_sync(texts)
-            model = get_settings().model_embed
+            model = embed_model(get_settings())
             for c, v in zip(doc_chunks, vecs):
                 row = db.get(ChunkEmbedding, c.id)
                 if row is None:

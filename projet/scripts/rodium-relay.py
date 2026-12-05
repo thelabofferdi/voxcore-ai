@@ -80,9 +80,11 @@ class Relay(http.server.BaseHTTPRequestHandler):
             self.wfile.write(msg)
 
     def _upstream(self):
-        """/dg/* is forwarded to Deepgram (voice provider), everything else to RodiumAi."""
+        """/dg/* -> Deepgram, /ms/* -> Mistral, everything else -> RodiumAi."""
         if self.path.startswith("/dg/"):
             return "https://api.deepgram.com", "/" + self.path[4:]
+        if self.path.startswith("/ms/"):
+            return "https://api.mistral.ai", "/" + self.path[4:]
         return UPSTREAM, self.path
 
     def _proxy(self):

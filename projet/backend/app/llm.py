@@ -1,11 +1,12 @@
-"""Thin OpenAI-compatible client for RodiumAi. No key => disabled => the app runs in offline demo mode."""
+"""Thin OpenAI-compatible chat client. Backend resolved by config: Mistral (api.mistral.ai)
+or RodiumAi. No key => disabled => the app runs in offline demo mode."""
 import json
 from contextlib import contextmanager
 from contextvars import ContextVar
 
 import httpx
 
-from .config import get_settings
+from .config import get_settings, llm_backend
 
 
 class LLMError(RuntimeError):
@@ -28,14 +29,24 @@ def offline():
 class LLM:
     @property
     def enabled(self) -> bool:
-        return bool(get_settings().rodium_api_key) and not _offline.get()
+        return llm_backend(get_settings())[0] != "none" and not _offline.get()
+
+    @staticmethod
+    def chat_model(model: str) -> str:
+        """Map a settings model id to the resolved backend: RodiumAi-style ids ("vendor/model")
+        become the configured Mistral model when the Mistral backend is active."""
+        name, _, _ = llm_backend(get_settings())
+        if name == "mistral" and "/" in model:
+            return get_settings().model_rag_mistral
+        return model
 
     async def chat_json(self, model: str, system: str, user: str, max_tokens: int = 700) -> dict:
         s = get_settings()
         if not self.enabled:
-            raise LLMError("RodiumAi non configuré")
+            raise LLMError("LLM non configuré")
+        _, base, key = llm_backend(s)
         body = {
-            "model": model,
+            "model": self.chat_model(model),
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "temperature": 0.2,
             "max_tokens": max_tokens,
@@ -44,8 +55,8 @@ class LLM:
         try:
             async with httpx.AsyncClient(timeout=s.llm_timeout_s) as c:
                 r = await c.post(
-                    s.rodium_api_base.rstrip("/") + "/chat/completions",
-                    headers={"Authorization": f"Bearer {s.rodium_api_key}"},
+                    base + "/chat/completions",
+                    headers={"Authorization": f"Bearer {key}"},
                     json=body,
                 )
                 r.raise_for_status()
@@ -70,9 +81,10 @@ class LLM:
         while the model is still generating, instead of waiting for the full answer."""
         s = get_settings()
         if not self.enabled:
-            raise LLMError("RodiumAi non configuré")
+            raise LLMError("LLM non configuré")
+        _, base, key = llm_backend(s)
         body = {
-            "model": model,
+            "model": self.chat_model(model),
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "temperature": 0.2,
             "max_tokens": max_tokens,
@@ -81,8 +93,8 @@ class LLM:
         async with httpx.AsyncClient(timeout=s.llm_timeout_s) as c:
             async with c.stream(
                 "POST",
-                s.rodium_api_base.rstrip("/") + "/chat/completions",
-                headers={"Authorization": f"Bearer {s.rodium_api_key}"},
+                base + "/chat/completions",
+                headers={"Authorization": f"Bearer {key}"},
                 json=body,
             ) as r:
                 r.raise_for_status()

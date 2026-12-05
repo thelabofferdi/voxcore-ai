@@ -15,6 +15,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from .agent import CallSession, default_greeting
+from .config import llm_backend
 from .config import LOCAL_TZ, get_settings
 from .db import AgentConfig, Call, CallLink, Chunk, Document, SessionLocal, Tenant, User, WebhookEvent, init_db
 from .deps import Auth, auth_dep, db_dep
@@ -120,7 +121,7 @@ def onboarding(a: Auth = Depends(auth_dep), db: Session = Depends(db_dep)):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "ai_mode": "rodiumai" if llm.enabled else "demo", "voice": voice.available()}
+    return {"ok": True, "ai_mode": (llm_backend()[0] if llm.enabled else "demo"), "voice": voice.available()}
 
 
 @app.get("/api/system")
@@ -133,7 +134,7 @@ def system(a: Auth = Depends(auth_dep), db: Session = Depends(db_dep)):
         "ocr": {"available": _ocr.available() and s.ocr_enabled, "engine": _ocr.version() if _ocr.available() else None, "languages": ["fra", "eng"]},
         "formats": sorted(FORMAT_LABELS.values()),
         "max_upload_mb": s.max_upload_mb,
-        "ai_mode": "rodiumai" if llm.enabled else "demo",
+        "ai_mode": (llm_backend()[0] if llm.enabled else "demo"),
         "voice": voice.available(),
         "webhook_url": webhooks.get_url(db, a.tenant_id),
         "models": {"rag": s.model_rag, "voice": s.model_voice, "summary": s.model_summary, **voice.available()["models"], "embed": s.model_embed},
