@@ -145,3 +145,8 @@ export default function Jako({ mood = "idle", size = 360, className = "", title 
     </svg>
   );
 }
+
+/** Map an OrbState ("idle"|"listening"|"speaking"|"thinking"|"off") to a Jako mood. */
+export function orbMood(state: string): JakoMood {
+  return state === "off" ? "sleeping" : (state as JakoMood);
+}

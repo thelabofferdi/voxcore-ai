@@ -6,7 +6,8 @@ import { api, linkUrl } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { dayLabel, num, timeAgo } from "../../lib/format";
 import type { Agent, CallLink } from "../../lib/types";
-import { Badge, Empty, Orb, PageHead, Spinner, useAsync, useToast } from "../../ui";
+import { Badge, Empty, PageHead, Spinner, useAsync, useToast } from "../../ui";
+import Jako from "../../ui/Jako";
 import { ErrState, copyText } from "./_shared";
 import "./links.css";
 
@@ -156,7 +157,7 @@ function PhonePeek({ company, agentName, label }: { company: string; agentName: 
         <span className="lk-notch" />
         <div className="lk-phone-screen">
           <small className="lk-phone-cap">{label ? `Lien « ${label} »` : "Lien d'appel"}</small>
-          <Orb size={84} state="listening" />
+          <Jako mood="listening" size={84} />
           <b>{company}</b>
           <span className="lk-phone-agent">{agentName} vous répond</span>
           <span className="lk-phone-call">

@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import type { Agent as AgentCfg, SystemInfo, Tenant } from "../../lib/types";
-import { Badge, Orb, PageHead, Segmented, Spinner, useAsync, useToast } from "../../ui";
+import { Badge, PageHead, Segmented, Spinner, useAsync, useToast } from "../../ui";
+import Jako from "../../ui/Jako";
 import { ErrState, hourLabel, hoursRange, isOffHour } from "./_shared";
 import "./agent.css";
 
@@ -339,7 +340,7 @@ export default function Agent() {
         {/* ------------------------------------------------------- aperçu */}
         <aside className="ag-side" aria-label="Aperçu de l'agent">
           <div className="card-glass ag-preview">
-            <Orb size={96} state={speaking ? "speaking" : "idle"} />
+            <Jako mood={speaking ? "speaking" : "idle"} size={96} />
             <div className="ag-preview-t">
               <b>{form.agent_name.trim() || "Votre agent"}</b>
               <small>{form.company_display.trim() || tenant.name}</small>

@@ -1,6 +1,6 @@
 import { Brain, Check, Database, Eraser, FileSearch, Fingerprint, LayoutList, Loader2, Pause, Play, RotateCcw, ScanText, Scissors, Table2, Tags, Type, TriangleAlert, Minus, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Orb } from "../../ui";
+import Jako from "../../ui/Jako";
 import type { Chunk, DocDetail, Region, Stage } from "../../lib/types";
 import { chunkColor, FACT_ICON_COLOR, hue } from "./formats";
 import { pageImage, STAGE_FALLBACK, useDoc } from "./useDoc";
@@ -228,7 +228,7 @@ export default function Cinema({ docId, autoplay = false, onDone, compact = fals
             {reached("indexation", 0.1) && <div className="cin-indexbar" title="Indexation"><i style={{ ["--w" as string]: `${at("indexation") ? prog * 100 : 100}%` }} /></div>}
             {reached("base", 0.1) && <div className="cin-db"><Database size={14} /> {at("base") ? Math.round(prog * doc.chunk_count) : doc.chunk_count} extraits · {at("base") ? Math.round(prog * (doc.stats.facts ?? 0)) : (doc.stats.facts ?? 0)} faits écrits</div>}
             <div className={`cin-brain ${reached("memoire", 0.4) ? "lit" : ""}`}>
-              <Orb size={58} state={reached("memoire", 0.4) ? (complete ? "listening" : "speaking") : "idle"} />
+              <Jako mood={reached("memoire", 0.4) ? (complete ? "listening" : "speaking") : "idle"} size={58} />
               <div>
                 <b>{reached("memoire", 0.6) ? "L'agent connaît ce document" : "L'agent apprend…"}</b>
                 <small>{reached("memoire", 0.6) ? `${nf(doc.stats.words ?? 0)} mots · ${nf(doc.stats.terms ?? 0)} termes recherchables` : "Chaque extrait rejoint sa mémoire."}</small>

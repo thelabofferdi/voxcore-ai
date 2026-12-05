@@ -5,8 +5,8 @@ import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { dayLabel, dur, hhmm, MOTIVES, num, OUTCOMES, timeAgo } from "../../lib/format";
 import type { Call, CallLink, Onboarding, Stats } from "../../lib/types";
-import { Badge, Orb, PageHead, Segmented, Spinner, useAsync, useToast } from "../../ui";
-import Jako from "../../ui/Jako";
+import { Badge, PageHead, Segmented, Spinner, useAsync, useToast } from "../../ui";
+import Jako, { orbMood } from "../../ui/Jako";
 import { ErrState, hourLabel, hoursRange, isOffHour } from "./_shared";
 import "./dash.css";
 
@@ -93,7 +93,7 @@ export default function Dashboard() {
         {/* ---------------------------------------------------------- hero */}
         <section className="dash-hero">
           <div className="dash-orb">
-            <Orb size={104} state={activeLinks.length ? "idle" : "off"} />
+            <Jako mood={orbMood(activeLinks.length ? "idle" : "off")} size={104} />
           </div>
           <div className="dash-hero-t">
             <div className={`dash-status ${activeLinks.length ? "on" : "off"}`}>

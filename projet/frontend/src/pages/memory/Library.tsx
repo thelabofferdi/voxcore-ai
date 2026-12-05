@@ -4,7 +4,8 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, createSuggestionDraft, getSuggestions } from "../../lib/api";
 import { bytes, num, pl } from "../../lib/format";
 import type { Chunk, Doc, Fact, MemoryOverview, MemorySearch } from "../../lib/types";
-import { Badge, Empty, Orb, PageHead, Spinner, useAsync, useToast } from "../../ui";
+import { Badge, Empty, PageHead, Spinner, useAsync, useToast } from "../../ui";
+import Jako from "../../ui/Jako";
 import { displayTitle, fmt, hue } from "./formats";
 import { ChunkCard, FactPill, Highlight } from "./parts";
 import UploadZone from "./UploadZone";
@@ -73,7 +74,7 @@ function Overview({ o, onFilter, onCreated }: { o: MemoryOverview; onFilter: (t:
   return (
     <section className="mem-ov">
       <div className="mem-ov-main card-glass">
-        <Orb size={96} state={o.processing ? "thinking" : "idle"} />
+        <Jako mood={o.processing ? "thinking" : "idle"} size={96} />
         <div className="mem-ov-text">
           <div className="mem-big">
             <span><b>{num(o.documents)}</b> documents</span><span><b>{num(o.pages)}</b> pages</span><span><b>{num(o.chunks)}</b> extraits</span><span><b>{num(o.facts)}</b> faits</span>
