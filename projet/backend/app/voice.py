@@ -130,13 +130,30 @@ async def _tts_rodiumai(s, text: str) -> bytes:
 
 _tts_cache: dict[str, bytes] = {}  # text -> audio bytes: greetings/closers repeat constantly, cache them
 
+_SPEAK_SUBS: list[tuple[str, str]] = [
+    (r"\bF\s?CFA\b", "francs CFA"),          # "FCFA" must not be spelled letter by letter
+    (r"\bFCFA\b", "francs CFA"),
+    (r"\b(\d[\d\s]*)\s?€\b", r"\1 euros"),
+    (r"(\d)\s?[x×]\s?(\d)\s?m\b", r"\1 mètres sur \2 mètres"),
+]
+
+
+def speakify(text: str) -> str:
+    """Normalize text for speech synthesis: acronyms and symbols the TTS would spell out."""
+    import re
+
+    out = text
+    for pat, rep in _SPEAK_SUBS:
+        out = re.sub(pat, rep, out, flags=re.I)
+    return out
+
 
 async def tts(text: str) -> bytes:
     s = get_settings()
     name, base, key = voice_backend(s)
     if name == "none":
         raise VoiceError("Voix serveur non configurée : aucune clé (Mistral, Deepgram ou RodiumAi).")
-    text = (text or "").strip()[:4000]
+    text = speakify((text or "").strip()[:4000])
     if not text:
         raise VoiceError("Texte vide.")
     model = {"mistral": s.model_tts_mistral, "deepgram": s.model_tts_deepgram, "rodiumai": s.model_tts}[name]

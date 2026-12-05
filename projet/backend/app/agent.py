@@ -94,8 +94,10 @@ class Turn:
     end: bool = False
 
 
-def default_greeting(agent: str, company: str) -> str:
-    return f"Bonjour, vous êtes bien chez {company}. Je suis {agent}, je peux vous renseigner sur nos offres et prendre vos coordonnées."
+def default_greeting(agent: str, company: str, now: datetime | None = None) -> str:
+    hour = (now or datetime.now(timezone.utc)).astimezone(LOCAL_TZ).hour
+    hello = "Bonsoir" if hour >= 18 else "Bonjour"
+    return f"{hello}, vous êtes bien chez {company}. Je suis {agent}, je peux vous renseigner sur nos offres et prendre vos coordonnées."
 
 
 def is_off_hours(dt: datetime, open_hour: int, close_hour: int) -> bool:
@@ -131,7 +133,7 @@ class CallSession:
         return entry
 
     def greet(self) -> str:
-        text = self.cfg.get("greeting") or default_greeting(self.cfg["agent_name"], self.cfg["company_display"])
+        text = self.cfg.get("greeting") or default_greeting(self.cfg["agent_name"], self.cfg["company_display"], self.clock())
         self._log("agent", text, kind="greeting")
         return text
 
@@ -482,7 +484,10 @@ class CallSession:
         agent, company = self.cfg["agent_name"], self.cfg["company_display"]
         system = (
             f"Tu es {agent}, agent vocal téléphonique de {company}. Ton : {self.cfg.get('tone', 'accueil')}. "
-            "Tu parles au téléphone : 1 à 3 phrases courtes, en français, sans liste ni markdown, texte simple (pas de JSON). "
+            "Tu parles au téléphone comme un humain, pas comme un robot : 1 à 3 phrases courtes, naturelles, en français, "
+            "sans liste ni markdown, sans copier-coller des extraits, texte simple (pas de JSON). "
+            "Ne commence JAMAIS par Bonjour/Bonsoir si la conversation a déjà commencé (regarde l'HISTORIQUE). "
+            "Ne répète pas une information que tu as déjà dite dans l'historique. "
             "RÈGLES ABSOLUES : réponds uniquement avec les EXTRAITS fournis. N'invente jamais un tarif, un délai, un chiffre. "
             "Si les extraits ne contiennent pas la réponse, réponds exactement : HORS_PERIMETRE."
         )
@@ -516,7 +521,8 @@ class CallSession:
         agent, company = self.cfg["agent_name"], self.cfg["company_display"]
         system = (
             f"Tu es {agent}, agent vocal téléphonique de {company}. Ton : {self.cfg.get('tone', 'accueil')}. "
-            "Tu parles au téléphone : 1 à 3 phrases courtes, en français, sans liste ni markdown. Ne termine jamais par une question : le système ajoute lui-même la relance. "
+            "Tu parles au téléphone comme un humain : 1 à 3 phrases courtes, naturelles, en français, sans liste ni markdown, "
+            "sans copier-coller les extraits, et sans salutation si la conversation a déjà commencé. Ne termine jamais par une question : le système ajoute lui-même la relance. "
             "RÈGLES ABSOLUES : réponds uniquement avec les EXTRAITS fournis. N'invente jamais un tarif, un délai, une offre, "
             "un chiffre. Si les extraits ne contiennent pas la réponse, mets out_of_scope à true. "
             'Réponds en JSON strict : {"answer": string, "used": [ids des extraits utilisés], "out_of_scope": boolean}.'
