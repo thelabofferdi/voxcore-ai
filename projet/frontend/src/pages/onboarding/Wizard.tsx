@@ -15,16 +15,17 @@ import "./wizard.css";
 
 type StepKey = "agent" | "memory" | "link" | "test";
 
+// Ordre métier : sans documents l'agent ne peut rien répondre, donc la mémoire passe en premier.
 const STEP_META: { key: StepKey; icon: typeof Users; title: string; short: string; why: string; hint: string }[] = [
+  {
+    key: "memory", icon: BookOpen, title: "Donner sa mémoire", short: "Mémoire",
+    hint: "Sans documents, l'agent ne peut rien affirmer.",
+    why: "L'agent ne répond qu'avec vos documents : ce que vous déposez ici devient la seule source de ses réponses. C'est la première étape, rien n'est possible sans.",
+  },
   {
     key: "agent", icon: Users, title: "Nommer l'agent", short: "Nom & ton",
     hint: "Qui répond, et avec quelles phrases.",
     why: "C'est la première voix qu'entend un client : son nom, son ton et son message d'accueil décident de la suite de l'échange.",
-  },
-  {
-    key: "memory", icon: BookOpen, title: "Donner sa mémoire", short: "Mémoire",
-    hint: "Sans documents, l'agent ne peut rien affirmer.",
-    why: "L'agent ne répond qu'avec vos documents : ce que vous déposez ici devient la seule source de ses réponses.",
   },
   {
     key: "link", icon: Link2, title: "Générer le lien", short: "Lien",
@@ -45,8 +46,9 @@ export default function Wizard() {
   const [picked, setPicked] = useState<StepKey | null>(null);
 
   const steps = ob?.steps ?? [];
-  const firstTodo = steps.find((s) => !s.done)?.key ?? null;
-  const active: StepKey = picked ?? firstTodo ?? "agent";
+  // première étape non faite dans l'ordre métier (mémoire d'abord)
+  const firstTodo = STEP_META.find((s) => !steps.find((x) => x.key === s.key)?.done)?.key ?? null;
+  const active: StepKey = picked ?? firstTodo ?? "memory";
   const allDone = !!ob && ob.done === ob.total;
   const showDone = allDone && picked === null;
   const meta = STEP_META.find((s) => s.key === active)!;
@@ -138,7 +140,7 @@ export default function Wizard() {
                 {active === "test" && <TestStep onCheck={() => reload(true)} allDone={allDone} onGoToLink={() => setPicked("link")} />}
 
                 <div className="wz-foot">
-                  <button className="btn btn-ghost" disabled={active === "agent"} onClick={() => setPicked(STEP_META[STEP_META.findIndex((s) => s.key === active) - 1].key)}>
+                  <button className="btn btn-ghost" disabled={active === STEP_META[0].key} onClick={() => setPicked(STEP_META[STEP_META.findIndex((s) => s.key === active) - 1].key)}>
                     <ArrowLeft size={16} /> Précédent
                   </button>
                   <div className="wz-foot-r">
@@ -304,7 +306,7 @@ function AgentStep({ onSaved }: { onSaved: () => void }) {
   );
 }
 
-/* ============================================================== step 2 */
+/* ============================================================== étape 1 */
 
 function MemoryStep({ onChanged }: { onChanged: () => void }) {
   const { data, loading, error, reload } = useAsync<MemoryOverview>(() => api<MemoryOverview>("/memory/overview"), []);

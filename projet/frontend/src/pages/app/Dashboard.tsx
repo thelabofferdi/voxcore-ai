@@ -362,8 +362,8 @@ export default function Dashboard() {
 }
 
 const STEPS: { key: "agent" | "memory" | "link" | "test"; title: string; text: string; to: string }[] = [
+  { key: "memory", title: "Donner vos documents", text: "Tarifs, FAQ, procédures : sans eux, l'agent ne peut rien répondre.", to: "/app/memoire" },
   { key: "agent", title: "Présenter votre agent", text: "Nom, ton, message d'accueil, numéro de transfert.", to: "/app/agent" },
-  { key: "memory", title: "Donner vos documents", text: "Tarifs, FAQ, procédures : l'agent ne répond qu'avec eux.", to: "/app/memoire" },
   { key: "link", title: "Créer un lien d'appel", text: "Votre standard, à partager sur WhatsApp ou votre site.", to: "/app/liens?new=1" },
   { key: "test", title: "Tester l'agent", text: "Posez vos trois questions pièges dans l'atelier.", to: "/app/atelier" },
 ];
