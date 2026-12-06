@@ -7,6 +7,7 @@ import { dayLabel, dur, hhmm, MOTIVES, num, OUTCOMES, timeAgo } from "../../lib/
 import type { Call, CallLink, Onboarding, Stats } from "../../lib/types";
 import { Badge, PageHead, Segmented, Spinner, useAsync, useToast } from "../../ui";
 import Jako, { orbMood } from "../../ui/Jako";
+import AnimatedCounter from "../../ui/rare/AnimatedCounter";
 import { ErrState, hourLabel, hoursRange, isOffHour } from "./_shared";
 import "./dash.css";
 
@@ -165,6 +166,7 @@ export default function Dashboard() {
               icon={<PhoneCall size={17} />}
               label="Appels pris"
               value={num(calls)}
+              count={calls}
               viz={<Spark series={s!.series} />}
               sub={`${num(s!.total_minutes)} min au téléphone`}
               trend={s!.calls_trend_pct}
@@ -175,6 +177,7 @@ export default function Dashboard() {
               icon={<Users size={17} />}
               label="Leads qualifiés"
               value={num(s!.leads)}
+              count={s!.leads}
               viz={<Bar pct={calls ? (s!.leads / calls) * 100 : 0} />}
               sub={
                 <>
@@ -374,7 +377,7 @@ const STEPS: { key: "agent" | "memory" | "link" | "test"; title: string; text: s
   { key: "test", title: "Tester l'agent", text: "Posez vos trois questions pièges dans l'atelier.", to: "/app/atelier" },
 ];
 
-function Kpi({ icon, label, value, sub, sub2, viz, trend, base, hint }: { icon: ReactNode; label: string; value: string; sub: ReactNode; sub2?: string; viz?: ReactNode; trend?: number | null; base?: string; hint?: string }) {
+function Kpi({ icon, label, value, count, sub, sub2, viz, trend, base, hint }: { icon: ReactNode; label: string; value: string; count?: number; sub: ReactNode; sub2?: string; viz?: ReactNode; trend?: number | null; base?: string; hint?: string }) {
   const up = (trend ?? 0) >= 0;
   return (
     <section className="dash-kpi" title={hint}>
@@ -389,7 +392,7 @@ function Kpi({ icon, label, value, sub, sub2, viz, trend, base, hint }: { icon: 
           </span>
         )}
       </div>
-      <div className="dash-kpi-v">{value}</div>
+      <div className="dash-kpi-v">{count !== undefined ? <AnimatedCounter value={count} format={num} /> : value}</div>
       {viz}
       <div>
         <div className="dash-kpi-s">{sub}</div>

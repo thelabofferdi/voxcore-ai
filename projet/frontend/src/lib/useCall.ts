@@ -376,12 +376,14 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
       } else if (m.type === "agent_delta") {
         // Realtime: the LLM answer streams in — show it live and speak each sentence as it completes.
         streamBuf.current += m.text;
+        const was = streaming.current;
+        streaming.current = true;
+        const delta = m.text;
         setMsgs((x) => {
           const last = x[x.length - 1];
-          if (last && last.role === "agent" && streaming.current) return [...x.slice(0, -1), { ...last, text: last.text + m.text }];
-          return [...x, { id: ++id.current, role: "agent", text: m.text }];
+          if (was && last && last.role === "agent") return [...x.slice(0, -1), { ...last, text: last.text + delta }];
+          return [...x, { id: ++id.current, role: "agent", text: delta }];
         });
-        streaming.current = true;
         let rest = streamBuf.current;
         const parts = rest.split(/(?<=[.!?…])\s+/);
         streamBuf.current = parts.pop() || "";

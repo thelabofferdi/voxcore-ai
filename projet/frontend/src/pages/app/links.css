@@ -27,11 +27,14 @@
 
 /* ------------------------------------------------------------------ cards */
 .lk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(430px, 1fr)); gap: 16px; }
-.lk-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 18px; box-shadow: var(--shadow-1); display: flex; flex-direction: column; gap: 14px; transition: border-color 0.2s, box-shadow 0.2s; }
+.lk-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 0; box-shadow: var(--shadow-1); display: flex; flex-direction: column; transition: border-color 0.2s, box-shadow 0.2s; }
 .lk-card:hover { border-color: var(--line-strong); box-shadow: var(--shadow-2); }
 .lk-card.off { border-style: dashed; }
 .lk-card.off .lk-qr, .lk-card.off .lk-url code { opacity: 0.6; }
-.lk-card-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.lk-card-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 16px 18px 14px; border-bottom: 1px solid var(--line); }
+.lk-card > *:not(.lk-card-h) { margin: 14px 18px 0; }
+.lk-card > *:not(.lk-card-h) + *:not(.lk-card-h) { margin-top: 14px; }
+.lk-card > *:last-child { margin-bottom: 18px; }
 .lk-label { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .lk-label-b { display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; padding: 2px 0; font: 650 17px var(--font-display); letter-spacing: -0.02em; }
 .lk-label-b svg { opacity: 0.35; transition: opacity 0.2s; }

@@ -2,8 +2,8 @@
  * Small pieces shared by the five in-app pages (dashboard, agent, links, studio, journal):
  * error state, source chips, guard-rail flags, JSON viewer. Page CSS lives in _shared.css.
  */
-import { FileText, RotateCcw, ShieldAlert } from "lucide-react";
-import type { ReactNode } from "react";
+import { Check, Copy, FileText, RotateCcw, ShieldAlert } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import type { Source } from "../../lib/types";
 import "./_shared.css";
 
@@ -97,11 +97,31 @@ function token(v: unknown, indent: number, key?: string): ReactNode {
   );
 }
 
-/** Structured view of a call summary, with syntax colours (mono type). */
+/** Structured view of a call summary: window chrome (dots + label + copy), syntax colours (mono type). */
 export function JsonView({ data, label }: { data: unknown; label?: string }) {
+  const [copied, setCopied] = useState(false);
   return (
     <div className="json">
-      {label && <div className="json-h">{label}</div>}
+      <div className="json-h">
+        <span className="json-dots" aria-hidden>
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="json-t">{label ?? "Données"}</span>
+        <button
+          type="button"
+          className="json-copy"
+          onClick={async () => {
+            if (await copyText(JSON.stringify(data, null, 2))) {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1600);
+            }
+          }}
+        >
+          {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copié" : "Copier"}
+        </button>
+      </div>
       <pre className="json-body">{token(data, 0)}</pre>
     </div>
   );

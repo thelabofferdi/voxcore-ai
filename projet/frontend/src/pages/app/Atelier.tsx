@@ -8,6 +8,8 @@ import type { SystemInfo } from "../../lib/types";
 import { useCall } from "../../lib/useCall";
 import { Badge, PageHead, Switch, useAsync, useToast } from "../../ui";
 import Jako, { type JakoMood } from "../../ui/Jako";
+import AgentStatus, { type AgentPhase } from "../../ui/rare/AgentStatus";
+import StreamText from "../../ui/rare/StreamText";
 
 const ORB_MOOD: Record<string, JakoMood> = { speaking: "speaking", thinking: "thinking", listening: "listening", idle: "idle", off: "sleeping" };
 import { ErrState, FlagChip, JsonView, SourceChips, copyText } from "./_shared";
@@ -31,6 +33,21 @@ export default function Atelier() {
 
   const status =
     call.phase === "idle" ? "Prêt à tester" : call.phase === "ringing" || call.phase === "connecting" ? "Connexion à l'agent…" : call.phase === "live" ? `En ligne · ${clock(call.secs)}` : "Appel terminé";
+
+  const phase: AgentPhase = call.err
+    ? "error"
+    : call.phase === "ended"
+      ? "done"
+      : call.phase === "idle"
+        ? "idle"
+        : call.phase === "ringing" || call.phase === "connecting"
+          ? "connecting"
+          : call.orb === "listening"
+            ? "listening"
+            : call.orb === "thinking"
+              ? "thinking"
+              : "speaking";
+  const lastId = call.msgs.length ? call.msgs[call.msgs.length - 1].id : null;
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -69,6 +86,7 @@ export default function Atelier() {
             <Jako mood={ORB_MOOD[call.orb] ?? "idle"} size={152} />
           </div>
           <div className="at-status" aria-live="polite">
+            <AgentStatus phase={phase} />
             <span className={`at-status-t ${live ? "on" : ""}`}>{status}</span>
             <small>
               {call.phase === "idle" && "L'agent décroche et dit son message d'accueil."}
@@ -177,7 +195,7 @@ export default function Atelier() {
             {call.msgs.map((m) => (
               <div key={m.id} className={`msg ${m.role}`}>
                 <span className="msg-role">{m.role === "agent" ? "Jako · agent" : "Client"}</span>
-                <div className="bubble">{m.text}</div>
+                <div className="bubble">{m.role === "agent" && m.id === lastId ? <StreamText text={m.text} active /> : m.text}</div>
                 {m.role === "agent" && (m.sources?.length || m.flag || m.interrupted || (m.mode && m.mode !== "offline" && m.latency)) && (
                   <div className="at-meta">
                     <SourceChips sources={m.sources} />

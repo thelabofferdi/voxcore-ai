@@ -1,0 +1,29 @@
+/* Composants portés de rare-ui (github.com/swamimalode07/rare-ui), adaptés aux tokens VoxCore. */
+
+/* ------------------------------------------------------------- AgentStatus
+   Stepper horizontal des états de l'agent (porté de rare-ui `ai-status`,
+   version compacte horizontale). */
+.as-track { display: flex; align-items: center; width: 100%; padding: 10px 14px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
+.as-step { display: flex; align-items: center; gap: 6px; flex: none; }
+.as-dot { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--bg-2); border: 1px solid var(--line-strong); color: transparent; flex: none; transition: background 0.25s, border-color 0.25s, color 0.25s; }
+.as-step.on .as-dot { background: var(--primary); border-color: var(--primary); color: #fff; box-shadow: 0 0 0 4px var(--primary-soft); }
+.as-step.past .as-dot { background: var(--aqua-soft); border-color: transparent; color: var(--aqua-text); }
+.as-lbl { font-size: 11.5px; font-weight: 650; color: var(--text-3); white-space: nowrap; transition: color 0.25s; }
+.as-step.on .as-lbl { color: var(--primary-text); }
+.as-step.past .as-lbl { color: var(--text-2); }
+.as-final { margin-left: auto; color: var(--text-2); }
+.as-link { flex: 1; height: 1px; min-width: 8px; margin: 0 6px; background: var(--line-strong); transition: background 0.3s; }
+.as-link.fill { background: var(--aqua); }
+.as-track.err .as-step.on .as-dot { background: var(--danger); border-color: var(--danger); box-shadow: 0 0 0 4px var(--danger-soft); }
+.as-track.err .as-step.on .as-lbl { color: var(--danger-text); }
+.as-track.done .as-step .as-dot { background: var(--aqua-soft); border-color: transparent; color: var(--aqua-text); }
+.as-track.done .as-lbl { color: var(--text-2); }
+
+/* --------------------------------------------------------- AnimatedCounter
+   Chiffre qui compte vers sa valeur (porté de rare-ui `animated-counter`). */
+.ac { display: inline-block; font-variant-numeric: tabular-nums; }
+
+/* ------------------------------------------------------------- StreamText
+   Révélation progressive mot à mot (porté de rare-ui `streaming-response`). */
+.stream-caret { display: inline-block; width: 8px; height: 1.05em; margin-left: 2px; vertical-align: text-bottom; border-radius: 2px; background: var(--primary-2); animation: caret-blink 0.8s steps(2) infinite; }
+@keyframes caret-blink { 50% { opacity: 0; } }

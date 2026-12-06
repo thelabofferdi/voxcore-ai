@@ -6,7 +6,7 @@
 .at-orb .orb { --orb-e: .72; }
 .at-panel { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 26px 24px; border-radius: var(--r-xl); position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
 .at-orb { display: grid; place-items: center; padding: 6px 0; }
-.at-status { text-align: center; display: flex; flex-direction: column; gap: 4px; }
+.at-status { text-align: center; display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .at-status-t { font: 650 19px var(--font-display); letter-spacing: -0.02em; }
 .at-status-t.on { color: var(--aqua-text); }
 .at-status small { color: var(--text-3); max-width: 30ch; margin: 0 auto; }
