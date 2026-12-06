@@ -135,6 +135,14 @@ export default function Atelier() {
             <button className={`at-toggle ${call.voiceOn ? "on" : ""}`} onClick={() => call.setVoiceOn(!call.voiceOn)} aria-pressed={call.voiceOn} title="Lire les réponses à voix haute">
               {call.voiceOn ? <Volume2 size={16} /> : <VolumeX size={16} />} Voix
             </button>
+            <label className={`at-toggle at-sens ${call.mic ? "on" : ""}`} title="Sensibilité d'écoute : « calme » ignore les bruits ambiants et les phrases de moins d'une seconde">
+              Écoute
+              <select value={call.sens} onChange={(e) => call.setSens(e.target.value as "calme" | "normal" | "actif")} disabled={!call.speechSupported}>
+                <option value="calme">Calme</option>
+                <option value="normal">Normal</option>
+                <option value="actif">Actif</option>
+              </select>
+            </label>
           </div>
 
           {call.speechSupported && (

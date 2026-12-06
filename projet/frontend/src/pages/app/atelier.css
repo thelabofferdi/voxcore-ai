@@ -19,6 +19,9 @@
 .at-toggle:hover:not(:disabled) { border-color: var(--primary-2); color: var(--text); }
 .at-toggle.on { background: var(--primary-soft); border-color: transparent; color: var(--primary-text); }
 .at-toggle:disabled { opacity: 0.45; cursor: not-allowed; }
+.at-sens { cursor: pointer; }
+.at-sens select { border: none; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; outline: none; }
+.at-sens select:disabled { cursor: not-allowed; }
 .at-barge { width: 100%; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
 .at-barge small { display: block; margin-top: 4px; padding-left: 48px; font-size: 12px; line-height: 1.4; }
 .at-warn { width: 100%; padding: 10px 12px; border-radius: var(--r-md); background: var(--sun-soft); color: var(--sun-text); font-size: 12.5px; line-height: 1.45; }

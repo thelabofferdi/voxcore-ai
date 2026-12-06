@@ -57,6 +57,13 @@ export function playRingback(): Promise<void> {
   });
 }
 
+// Seuils d'écoute selon la sensibilité choisie (le mode "calme" filtre les bruits ambiants).
+const SENS = {
+  calme: { voicedRms: 0.045, minVoiceMs: 700, silenceMs: 1000 },
+  normal: { voicedRms: 0.03, minVoiceMs: 450, silenceMs: 800 },
+  actif: { voicedRms: 0.02, minVoiceMs: 250, silenceMs: 600 },
+} as const;
+
 export function useCall(opts: { mode: "studio"; token: string } | { mode: "public"; slug: string; ring?: boolean }) {
   const [phase, setPhase] = useState<CallPhase>("idle");
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -73,6 +80,15 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
   const [summary, setSummary] = useState<Call | null>(null); // studio only
   const [result, setResult] = useState<PublicResult>(null); // public only
   const [srvVoice, setSrvVoice] = useState(false); // RodiumAi STT/TTS wired
+  // Sensibilité du micro : "calme" évite que l'agent entende des bruits ambiants (faux départs).
+  type Sens = "calme" | "normal" | "actif";
+  const [sens, _setSens] = useState<Sens>(() => ((localStorage.getItem("voxcore.mic.sens") as Sens) || "normal"));
+  const sensRef = useRef<Sens>(sens);
+  const setSens = useCallback((s: Sens) => {
+    sensRef.current = s; _setSens(s);
+    try { localStorage.setItem("voxcore.mic.sens", s); } catch { /* noop */ }
+  }, []);
+  const segVoicedMs = useRef(0); // durée de parole réelle du segment en cours (VAD)
 
   const ws = useRef<WebSocket | null>(null);
   const rec = useRef<any>(null);
@@ -166,7 +182,7 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
     if (capsRef.current?.stt && typeof MediaRecorder !== "undefined" && navigator.mediaDevices?.getUserMedia) {
       if (mrRef.current) return;
       navigator.mediaDevices
-        .getUserMedia({ audio: true })
+        .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
         .then((stream) => {
           if (!micRef.current) { stream.getTracks().forEach((t) => t.stop()); return; }
           mrStream.current = stream;
@@ -177,6 +193,7 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
             const s = mrStream.current;
             if (!s || !micRef.current) return;
             mrChunks.current = [];
+            segVoicedMs.current = 0;
             const mr = new MediaRecorder(s);
             mr.ondataavailable = (e) => { if (e.data.size) mrChunks.current.push(e.data); };
             mr.onstop = async () => {
@@ -184,10 +201,17 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
               mrChunks.current = [];
               mrRef.current = null;
               if (!blob.size || phaseRef.current !== "live") return;
+              // Segment trop court (bruit bref, toussotement) : on ne l'envoie pas à l'agent.
+              if (segVoicedMs.current < SENS[sensRef.current].minVoiceMs) return;
               try {
                 const r = await sttBlob(blob, publicSlug());
-                // Low provider confidence (noisy line): flag it visually instead of sending garbage silently.
-                if (r.confidence !== null && r.confidence < 0.55) setInterim("Je n'ai peut-être pas bien saisi…");
+                // Transcription peu fiable (ligne bruitée) : on ne l'envoie PAS à l'agent,
+                // on demande une reformulation à la place.
+                if (r.confidence !== null && r.confidence < 0.55) {
+                  if (r.text) setInterim(`« ${r.text} » — je n'ai pas bien saisi, pouvez-vous répéter ?`);
+                  else setInterim("Je n'ai pas bien saisi — pouvez-vous répéter ?");
+                  return;
+                }
                 if (r.text) userSays(r.text);
               } catch {
                 // Server STT down: latch it off for the rest of the call and fall back to the
@@ -217,22 +241,24 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
               an.fftSize = 512;
               ctx.createMediaStreamSource(s).connect(an);
               const buf = new Float32Array(an.fftSize);
-              let voiced = false, lastVoice = 0, segStart = performance.now(), bargeSince = 0;
+              let voiced = false, lastVoice = 0, segStart = performance.now(), bargeSince = 0, voicedMs = 0;
               vadRef.current = window.setInterval(() => {
+                const p = SENS[sensRef.current];
                 an.getFloatTimeDomainData(buf);
                 let sum = 0;
                 for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
                 const rms = Math.sqrt(sum / buf.length);
                 const now = performance.now();
-                if (rms > 0.02) { voiced = true; lastVoice = now; }
+                if (rms > p.voicedRms) { voiced = true; lastVoice = now; voicedMs += 150; segVoicedMs.current = voicedMs; }
                 // Barge-in : voix forte et soutenue (>250 ms) pendant que l'agent parle -> on l'interrompt
                 if (speakingRef.current && bargeRef.current && rms > 0.05) {
                   if (!bargeSince) bargeSince = now;
                   if (now - bargeSince > 250) { bargeSince = 0; interruptRef.current?.(); }
                 } else bargeSince = 0;
                 const mr = mrRef.current;
-                if (mr && mr.state !== "inactive" && ((voiced && now - lastVoice > 800) || now - segStart > 6000)) {
-                  segStart = now; voiced = false;
+                // On ne découpe que si la parole dure assez longtemps (évite les bruits brefs)
+                if (mr && mr.state !== "inactive" && ((voiced && now - lastVoice > p.silenceMs && voicedMs >= p.minVoiceMs) || now - segStart > 6000)) {
+                  segStart = now; voiced = false; voicedMs = 0; segVoicedMs.current = 0;
                   try { mr.stop(); } catch { /* noop */ }
                 }
               }, 150);
@@ -475,5 +501,5 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
   const muteVoice = (on: boolean) => { setVoiceOn(on); if (!on) { window.speechSynthesis?.cancel(); setSpeaking(false); speakingRef.current = false; } };
 
   const orb = speaking ? "speaking" : thinking ? "thinking" : phase === "live" ? (mic ? "listening" : "idle") : phase === "ringing" || phase === "connecting" ? "thinking" : "off";
-  return { phase, msgs, agent, secs, mic, voiceOn, barge, speaking, thinking, interim, err, handoff, summary, result, srvVoice, orb: orb as import("../ui").OrbState, speechSupported: !!SR, start, hangUp, sendText, toggleMic, setVoiceOn: muteVoice, setBarge };
+  return { phase, msgs, agent, secs, mic, voiceOn, barge, speaking, thinking, interim, err, handoff, summary, result, srvVoice, sens, setSens, orb: orb as import("../ui").OrbState, speechSupported: !!SR, start, hangUp, sendText, toggleMic, setVoiceOn: muteVoice, setBarge };
 }
