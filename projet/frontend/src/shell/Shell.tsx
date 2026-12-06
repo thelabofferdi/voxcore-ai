@@ -1,6 +1,6 @@
 import { AudioWaveform, BookOpen, ChevronsLeft, ChevronsRight, LayoutGrid, Link2, ListChecks, LogOut, Moon, Search, Sun, FlaskConical } from "lucide-react";
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import type { Onboarding } from "../lib/types";
@@ -10,13 +10,15 @@ import Jako from "../ui/Jako";
 import { CommandPalette } from "./CommandPalette";
 import "./shell.css";
 
+// Chronologie d'usage : on commence par la démo, on alimente la mémoire, on règle l'agent,
+// on partage le lien, on suit les appels. L'accueil reste en dernier.
 const NAV = [
-  { to: "/app", label: "Accueil", icon: LayoutGrid, end: true },
-  { to: "/app/agent", label: "Agent", icon: AudioWaveform },
+  { to: "/app/atelier", label: "Démo", icon: FlaskConical },
   { to: "/app/memoire", label: "Mémoire", icon: BookOpen },
+  { to: "/app/agent", label: "Agent", icon: AudioWaveform },
   { to: "/app/liens", label: "Liens d'appel", icon: Link2 },
-  { to: "/app/atelier", label: "Atelier", icon: FlaskConical },
   { to: "/app/appels", label: "Journal", icon: ListChecks },
+  { to: "/app", label: "Accueil", icon: LayoutGrid, end: true },
 ];
 
 export default function Shell() {
@@ -42,6 +44,8 @@ export default function Shell() {
   }, []);
   const t = session!.tenant;
   const todo = ob && ob.done < ob.total;
+  // Première visite : on ouvre directement la prise en main (charger les infos de l'entreprise).
+  if (loc.pathname === "/app" && todo) return <Navigate to="/app/demarrage" replace />;
   return (
     <div className="app">
       <aside className={`rail card-glass ${collapsed ? "collapsed" : ""}`}>

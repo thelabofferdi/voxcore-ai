@@ -20,8 +20,11 @@
 .icon-btn { width: 36px; height: 36px; border-radius: 12px; border: 0; background: transparent; color: var(--text-2); display: inline-grid; place-items: center; transition: 0.2s; }
 .icon-btn:hover { background: var(--bg-2); color: var(--text); }
 
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 22px; box-shadow: var(--shadow-1); }
-.card-glass { background: var(--glass); border: 1px solid var(--line); border-radius: var(--r-lg); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: var(--shadow-1); }
+.card { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 22px; box-shadow: var(--shadow-1); transition: box-shadow 0.25s var(--ease), transform 0.25s var(--ease), border-color 0.25s; }
+.card:hover { box-shadow: var(--shadow-2); border-color: var(--line-strong); }
+.card-glass { position: relative; background: var(--glass); border: 1px solid var(--line); border-radius: var(--r-lg); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); box-shadow: var(--shadow-1); transition: box-shadow 0.25s var(--ease), transform 0.25s var(--ease), border-color 0.25s; }
+.card-glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: linear-gradient(160deg, rgba(91, 61, 245, 0.35), transparent 30%, transparent 70%, rgba(240, 86, 63, 0.25)); -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
+.card-glass:hover { box-shadow: var(--shadow-2); transform: translateY(-2px); border-color: transparent; }
 .card-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .card-h h2, .card-h h3 { font-size: 17px; }
 

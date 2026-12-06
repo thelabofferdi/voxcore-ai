@@ -86,3 +86,18 @@
   .jr-table td[data-l="Durée"]::before { content: "Durée : "; }
   .jr-more { padding: 6px 4px; }
 }
+
+/* --- richer journal: facts as cards, unanswered questions, deeper rows --- */
+.jr-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
+.jr-facts > div { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; }
+.jr-facts dt { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); font-weight: 700; margin-bottom: 3px; }
+.jr-facts dd { margin: 0; font-weight: 600; font-size: 14px; }
+.jr-svc { color: var(--text-2); font-size: 13.5px; }
+.jr-table tbody tr { transition: background .18s, box-shadow .18s, transform .18s; cursor: pointer; }
+.jr-table tbody tr:hover { background: var(--surface-2); box-shadow: var(--shadow-1); }
+.jr-q { margin: 14px 0; background: var(--sun-soft); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; }
+.jr-q h3 { font-size: 14px; margin: 0 0 6px; }
+.jr-q-hint { font-weight: 500; color: var(--text-3); font-size: 12px; }
+.jr-q ul { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 13.5px; }
+.jr-q li { margin: 3px 0; }
+.jr-sum { font-size: 15px; line-height: 1.55; background: var(--aura-soft); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; }

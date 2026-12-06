@@ -6,7 +6,7 @@
 .rail.collapsed .logo span, .rail.collapsed .nav-label, .rail.collapsed .rail-card, .rail.collapsed .who-t, .rail.collapsed .rail-collapse-label { display: none; }
 .rail.collapsed .rail-top { justify-content: center; }
 .rail.collapsed .rail-top .icon-btn { display: none; }
-.rail nav { display: flex; flex-direction: column; gap: 4px; }
+.rail nav { display: flex; flex-direction: column; gap: 4px; margin: auto 0; }
 .nav { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; color: var(--text-2); font-weight: 550; font-size: 14.5px; position: relative; transition: background 0.2s, color 0.2s; }
 .rail.collapsed .nav { justify-content: center; padding: 12px 0; }
 .nav:hover { background: var(--bg-2); color: var(--text); }
@@ -26,6 +26,11 @@
 .who-t b { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rail-collapse { display: flex; align-items: center; gap: 10px; border: 0; background: none; color: var(--text-3); padding: 8px 12px; border-radius: 12px; font-size: 13px; }
 .rail-collapse:hover { background: var(--bg-2); color: var(--text); }
+.route { animation: route-in 0.32s var(--ease); }
+@keyframes route-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.route-loading { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 999; overflow: hidden; }
+.route-loading i { display: block; height: 100%; width: 40%; background: var(--aura); animation: loadbar 0.9s var(--ease) infinite; }
+@keyframes loadbar { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 .stage { position: relative; z-index: 1; min-width: 0; padding: 0 clamp(16px, 3vw, 40px) 60px; max-width: 1380px; width: 100%; margin: 0 auto; }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0 6px; }
 .topbar-l { display: flex; gap: 10px; align-items: center; font-size: 13.5px; color: var(--text-3); min-width: 0; }

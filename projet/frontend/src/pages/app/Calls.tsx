@@ -214,6 +214,7 @@ export default function Calls() {
                 <th scope="col">Quand</th>
                 <th scope="col">Appelant</th>
                 <th scope="col">Motif</th>
+                <th scope="col">Service</th>
                 <th scope="col">Canal</th>
                 <th scope="col">Durée</th>
                 <th scope="col">Issue</th>
@@ -246,10 +247,12 @@ export default function Calls() {
                     <small>{c.caller_phone_masked || "aucun numéro"}</small>
                   </td>
                   <td data-l="Motif">{MOTIVES[c.motive] ?? c.motive}</td>
+                  <td data-l="Service"><span className="jr-svc">{c.summary?.service_label || "—"}</span></td>
                   <td data-l="Canal">{channel(c)}</td>
                   <td data-l="Durée">{dur(c.duration_s)}</td>
                   <td data-l="Issue">
                     <Badge tone={OUTCOMES[c.outcome].tone}>{OUTCOMES[c.outcome].label}</Badge>
+                    {c.summary?.action === "rappel_conseiller" && (c.callback_done ? <Badge tone="ok">rappel fait</Badge> : <Badge tone="warn">rappel à faire</Badge>)}
                   </td>
                 </tr>
               ))}
@@ -350,6 +353,17 @@ export default function Calls() {
                       Rappel prévu le {fullDate(detail.summary.callback_at)} à {hhmm(detail.summary.callback_at)}
                       {new Date(detail.summary.callback_at) < new Date() && !detail.callback_done ? " (en retard)" : ""}
                     </p>
+                  )}
+
+                  {detail.summary?.questions_sans_reponse?.length > 0 && (
+                    <div className="jr-q">
+                      <h3>Questions restées sans réponse <span className="jr-q-hint">(à documenter dans la mémoire)</span></h3>
+                      <ul>
+                        {detail.summary.questions_sans_reponse.map((x, i) => (
+                          <li key={i}>{x}</li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
 
                   <JsonView data={detail.summary} label="Résumé structuré (JSON)" />

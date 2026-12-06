@@ -26,7 +26,7 @@ function Guest({ children }: { children: JSX.Element }) {
 
 export default function App() {
   return (
-    <Suspense fallback={<div className="spinner" style={{ minHeight: "100vh", alignItems: "center" }}>Chargement…</div>}>
+    <Suspense fallback={<div className="route-loading" aria-hidden="true"><i /></div>}>
     <Routes>
       <Route path="/" element={<Landing />} />
       <Route path="/connexion" element={<Guest><Auth mode="login" /></Guest>} />
