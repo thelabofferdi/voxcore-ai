@@ -89,6 +89,7 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
     try { localStorage.setItem("voxcore.mic.sens", s); } catch { /* noop */ }
   }, []);
   const segVoicedMs = useRef(0); // durée de parole réelle du segment en cours (VAD)
+  const segStartMs = useRef(0);  // début wall du segment en cours
 
   const ws = useRef<WebSocket | null>(null);
   const rec = useRef<any>(null);
@@ -194,15 +195,23 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
             if (!s || !micRef.current) return;
             mrChunks.current = [];
             segVoicedMs.current = 0;
+            segStartMs.current = performance.now();
             const mr = new MediaRecorder(s);
             mr.ondataavailable = (e) => { if (e.data.size) mrChunks.current.push(e.data); };
             mr.onstop = async () => {
               const blob = new Blob(mrChunks.current, { type: mr.mimeType || "audio/webm" });
               mrChunks.current = [];
               mrRef.current = null;
-              if (!blob.size || phaseRef.current !== "live") return;
-              // Segment trop court (bruit bref, toussotement) : on ne l'envoie pas à l'agent.
-              if (segVoicedMs.current < SENS[sensRef.current].minVoiceMs) return;
+              // Quoi qu'il arrive, on relance l'écoute : un segment ignoré ne doit JAMAIS
+              // couper la chaîne (sinon plus aucune transcription jusqu'à la fin de l'appel).
+              const restart = () => {
+                if (micRef.current && phaseRef.current === "live" && mrStream.current && !speakingRef.current) startServerMr();
+              };
+              if (!blob.size || phaseRef.current !== "live") { restart(); return; }
+              // Bruit bref (ni parole détectée ni durée significative) : ignoré, mais on continue
+              // d'écouter. Un segment long est toujours envoyé : c'est le STT qui tranche.
+              const wallMs = performance.now() - segStartMs.current;
+              if (segVoicedMs.current < 150 && wallMs < 1000) { restart(); return; }
               try {
                 const r = await sttBlob(blob, publicSlug());
                 // Transcription peu fiable (ligne bruitée) : on ne l'envoie PAS à l'agent,
@@ -210,10 +219,12 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
                 if (r.confidence !== null && r.confidence < 0.55) {
                   if (r.text) setInterim(`« ${r.text} » — je n'ai pas bien saisi, pouvez-vous répéter ?`);
                   else setInterim("Je n'ai pas bien saisi — pouvez-vous répéter ?");
+                  restart();
                   return;
                 }
                 if (!r.text.trim()) {
                   setInterim("Je ne vous ai pas bien entendu — rapprochez-vous du micro ou parlez plus fort.");
+                  restart();
                   return;
                 }
                 if (r.text) userSays(r.text);
