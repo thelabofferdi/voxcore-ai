@@ -87,6 +87,7 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
   const streamBuf = useRef("");           // partial sentence of the streamed answer
   const ttsQueue = useRef<string[]>([]);  // sentences waiting for server TTS
   const ttsBusy = useRef(false);
+  const ttsDoneCbs = useRef<Array<() => void>>([]); // callbacks à exécuter quand la file est vide
   const micRef = useRef(false);
   const speakingRef = useRef(false);
   const bargeRef = useRef(false);
@@ -255,14 +256,18 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
   // Sentence-by-sentence server TTS playback: each sentence is synthesised and played while the
   // LLM is still generating the next one — that is what makes the call feel realtime.
   const playTtsQueue = useCallback((done?: () => void) => {
-    if (!voiceRef.current) { done?.(); return; }
+    if (done) ttsDoneCbs.current.push(done);
+    const drain = () => { const cbs = ttsDoneCbs.current.splice(0); for (const cb of cbs) { try { cb(); } catch { /* noop */ } } };
+    if (!voiceRef.current) { drain(); return; }
+    // Ne JAMAIS shift avant ce test : une phrase retirée puis abandonnée était perdue
+    // (l'agent commençait sa réponse et abandonnait le reste).
+    if (ttsBusy.current) return; // la lecture en cours chaînera la suite via fin()
     const next = ttsQueue.current.shift();
-    if (!next) { ttsBusy.current = false; done?.(); return; }
-    if (ttsBusy.current) return;
+    if (!next) { drain(); return; }
     ttsBusy.current = true;
     ttsBlob(next, publicSlug(), timbreRef.current).then((blob) => {
       ttsBusy.current = false;
-      if (!blob || !voiceRef.current) { if (!blob) speakFallback(next, () => playTtsQueue(done)); else playTtsQueue(done); return; }
+      if (!blob || !voiceRef.current) { if (!blob) speakFallback(next, () => playTtsQueue()); else playTtsQueue(); return; }
       try {
         srvAudio.current?.pause();
         const a = new Audio(URL.createObjectURL(blob));
@@ -272,15 +277,15 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
         const fin = () => {
           if (srvAudio.current !== a) return;
           speakingRef.current = false; setSpeaking(false);
-          playTtsQueue(done);
+          playTtsQueue();
           if (micRef.current && phaseRef.current === "live") startRec();
         };
         a.onended = fin; a.onerror = fin;
         a.play().catch(fin);
       } catch {
-        speakFallback(next, () => playTtsQueue(done));
+        speakFallback(next, () => playTtsQueue());
       }
-    }).catch(() => { ttsBusy.current = false; playTtsQueue(done); });
+    }).catch(() => { ttsBusy.current = false; playTtsQueue(); });
   }, [stopRec, startRec]);
 
   const enqueueTts = useCallback((sentence: string) => {
