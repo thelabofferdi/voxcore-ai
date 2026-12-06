@@ -3,9 +3,9 @@
 
 /* ------------------------------------------------------------- brand panel */
 .au-orb .orb { --orb-e: 1.25; }
-.au-brand { --logo-ink: #fff; --logo-accent: #d9d2ff; position: relative; overflow: hidden; padding: clamp(28px, 3.4vw, 52px); display: flex; flex-direction: column; color: #fff; background: linear-gradient(155deg, #4a2ee0 0%, #5b3df5 38%, #2f6bf0 68%, #14b39c 100%); }
-.au-brand::before { content: ""; position: absolute; inset: 0; background: radial-gradient(60% 50% at 12% 0%, rgba(255, 255, 255, 0.28), transparent 62%), radial-gradient(45% 40% at 92% 88%, rgba(20, 217, 181, 0.4), transparent 70%); }
-.au-brand::after { content: ""; position: absolute; width: 460px; height: 460px; right: -160px; top: -140px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 179, 71, 0.32), transparent 66%); filter: blur(30px); }
+.au-brand { --logo-ink: #fff; --logo-accent: #d9d2ff; position: relative; overflow: hidden; padding: clamp(28px, 3.4vw, 52px); display: flex; flex-direction: column; color: #fff; background: var(--primary); }
+.au-brand::before { content: ""; position: absolute; inset: 0; background: radial-gradient(rgba(255, 255, 255, 0.16) 1.1px, transparent 1.3px) 0 0 / 20px 20px; }
+.au-brand::after { content: ""; position: absolute; width: 460px; height: 460px; right: -160px; top: -140px; border-radius: 50%; background: rgba(255, 255, 255, 0.1); filter: blur(60px); }
 .au-brand > * { position: relative; z-index: 1; }
 .au-brand .logo, .au-brand .logo b { color: #fff; }
 .au-brand .logo b { opacity: 0.72; }
@@ -26,7 +26,7 @@
 
 /* -------------------------------------------------------------------- form */
 .au-main { position: relative; display: grid; place-items: center; padding: clamp(22px, 3.2vw, 44px) clamp(20px, 4vw, 48px); }
-.au-main::before { content: ""; position: absolute; inset: 0; background: var(--mesh); pointer-events: none; }
+.au-main::before { content: ""; position: absolute; inset: 0; background: var(--dots) 0 0 / var(--dots-size); pointer-events: none; }
 .au-card { position: relative; width: min(460px, 100%); }
 .au-head h1 { font-size: clamp(28px, 3vw, 36px); letter-spacing: -0.04em; }
 .au-head p { margin-top: 10px; color: var(--text-2); font-size: 15px; line-height: 1.55; }

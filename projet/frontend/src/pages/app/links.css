@@ -17,7 +17,7 @@
 .lk-phone .orb { --orb-e: 1.8; }
 .lk-phone { width: 226px; padding: 10px; border-radius: 34px; background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-2); position: relative; }
 .lk-notch { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: 56px; height: 5px; border-radius: 99px; background: var(--line-strong); }
-.lk-phone-screen { border-radius: 26px; background: var(--aura-soft); padding: 26px 16px 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.lk-phone-screen { border-radius: 26px; background: var(--primary-soft); padding: 26px 16px 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .lk-phone-cap { font-size: 11.5px; font-weight: 650; color: var(--primary-text); }
 .lk-phone-screen b { font: 650 17px var(--font-display); letter-spacing: -0.02em; }
 .lk-phone-agent { font-size: 12.5px; color: var(--text-2); }

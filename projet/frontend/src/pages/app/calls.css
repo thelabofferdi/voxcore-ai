@@ -100,4 +100,4 @@
 .jr-q-hint { font-weight: 500; color: var(--text-3); font-size: 12px; }
 .jr-q ul { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 13.5px; }
 .jr-q li { margin: 3px 0; }
-.jr-sum { font-size: 15px; line-height: 1.55; background: var(--aura-soft); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; }
+.jr-sum { font-size: 15px; line-height: 1.55; background: var(--primary-soft); border-radius: var(--r-md); padding: 12px 14px; }

@@ -1,7 +1,7 @@
 /* Public call — /appel/:slug. The page a caller opens. Prefix: pc- */
 .pc { min-height: 100vh; min-height: 100dvh; position: relative; display: grid; place-items: center; padding: clamp(12px, 3vw, 40px); background: var(--bg); overflow-x: clip; }
-.pc::before { content: ""; position: fixed; inset: 0; background: var(--mesh); pointer-events: none; }
-.pc::after { content: ""; position: fixed; width: 620px; height: 620px; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--primary) 16%, transparent), transparent 66%); filter: blur(40px); pointer-events: none; }
+.pc::before { content: ""; position: fixed; inset: 0; background: var(--dots) 0 0 / var(--dots-size); pointer-events: none; }
+.pc::after { content: ""; position: fixed; width: 620px; height: 620px; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(91, 61, 245, 0.07); filter: blur(70px); pointer-events: none; }
 
 .pc-panel { position: relative; z-index: 1; width: min(430px, 100%); border-radius: 34px; background: var(--glass-strong); border: 1px solid var(--line); backdrop-filter: blur(24px) saturate(1.5); -webkit-backdrop-filter: blur(24px) saturate(1.5); box-shadow: var(--shadow-2); display: flex; flex-direction: column; overflow: hidden; }
 .pc-panel.live { border-color: color-mix(in srgb, var(--primary) 34%, var(--line)); }
@@ -29,7 +29,7 @@
 .pc-priv { margin-top: 18px; padding: 13px 15px; border-radius: var(--r-md); background: var(--bg-2); border: 1px solid var(--line); font-size: 13px; color: var(--text-2); line-height: 1.55; text-align: left; display: flex; gap: 10px; }
 .pc-priv svg { flex: none; margin-top: 2px; color: var(--text-3); }
 .pc-form { width: 100%; margin-top: 18px; text-align: left; }
-.pc-btn-call { width: 100%; margin-top: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 16px 24px; border: 0; border-radius: 999px; background: var(--aura); color: #fff; font: 650 16.5px var(--font-display); box-shadow: 0 16px 34px -14px rgba(91, 61, 245, 0.85); transition: transform 0.25s var(--ease), filter 0.2s; }
+.pc-btn-call { width: 100%; margin-top: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 16px 24px; border: 0; border-radius: 999px; background: var(--primary); color: #fff; font: 650 16.5px var(--font-display); box-shadow: 0 16px 34px -14px rgba(91, 61, 245, 0.85); transition: transform 0.25s var(--ease), filter 0.2s; }
 .pc-btn-call:hover { transform: translateY(-2px); filter: brightness(1.06); }
 .pc-btn-call:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
 

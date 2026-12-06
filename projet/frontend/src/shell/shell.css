@@ -1,6 +1,6 @@
 .app { min-height: 100vh; display: grid; grid-template-columns: auto 1fr; background: var(--bg); position: relative; }
-.app::before { content: ""; position: fixed; inset: 0; background: var(--mesh); pointer-events: none; z-index: 0; }
-.rail { position: sticky; top: 12px; margin: 12px 0 12px 12px; height: calc(100vh - 24px); width: 248px; z-index: 5; display: flex; flex-direction: column; gap: 22px; padding: 18px 12px 14px; transition: width 0.3s var(--ease); background: var(--glass-strong); }
+.app::before { content: ""; position: fixed; inset: 0; background: var(--dots) 0 0 / var(--dots-size); pointer-events: none; z-index: 0; }
+.rail { position: sticky; top: 12px; margin: 12px 0 12px 12px; height: calc(100vh - 24px); width: 248px; z-index: 5; display: flex; flex-direction: column; gap: 22px; padding: 18px 12px 14px; transition: width 0.3s var(--ease); background: var(--glass-strong); backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow-1), inset 0 1px 0 rgba(255, 255, 255, 0.85); }
 .rail.collapsed { width: 76px; }
 .rail-top { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; min-height: 36px; }
 .rail.collapsed .logo span, .rail.collapsed .nav-label, .rail.collapsed .rail-card, .rail.collapsed .who-t, .rail.collapsed .rail-collapse-label { display: none; }
@@ -11,17 +11,17 @@
 .rail.collapsed .nav { justify-content: center; padding: 12px 0; }
 .nav:hover { background: var(--bg-2); color: var(--text); }
 .nav.on { background: var(--primary-soft); color: var(--primary-text); }
-.nav.on::before { content: ""; position: absolute; left: -12px; top: 50%; width: 4px; height: 22px; margin-top: -11px; border-radius: 0 4px 4px 0; background: var(--aura); }
+.nav.on::before { content: ""; position: absolute; left: -12px; top: 50%; width: 4px; height: 22px; margin-top: -11px; border-radius: 0 4px 4px 0; background: var(--primary); }
 .nav svg { flex: none; }
 .nav .nav-badge { margin-left: auto; font-size: 11.5px; background: var(--primary); color: #fff; border-radius: 99px; padding: 1px 7px; font-weight: 700; }
 .rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
-.rail-card { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 16px; background: var(--aura-soft); border: 1px solid var(--line); }
+.rail-card { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 16px; background: var(--primary-soft); }
 .rail-card b { display: block; font-size: 13.5px; }
 .rail-card small { display: block; line-height: 1.3; }
 .ring { --p: 0; width: 38px; height: 38px; border-radius: 50%; flex: none; background: conic-gradient(var(--primary) calc(var(--p) * 1%), var(--line-strong) 0); display: grid; place-items: center; }
 .ring::after { content: attr(data-n); width: 28px; height: 28px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; font-size: 11.5px; font-weight: 700; color: var(--text); }
 .who { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 14px; }
-.avatar { width: 36px; height: 36px; border-radius: 12px; background: var(--aura); color: #fff; display: grid; place-items: center; font: 700 13px var(--font-display); flex: none; }
+.avatar { width: 36px; height: 36px; border-radius: 12px; background: var(--primary); color: #fff; display: grid; place-items: center; font: 700 13px var(--font-display); flex: none; }
 .who-t { min-width: 0; flex: 1; line-height: 1.25; }
 .who-t b { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rail-collapse { display: flex; align-items: center; gap: 10px; border: 0; background: none; color: var(--text-3); padding: 8px 12px; border-radius: 12px; font-size: 13px; }
@@ -29,7 +29,7 @@
 .route { animation: route-in 0.32s var(--ease); }
 @keyframes route-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .route-loading { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 999; overflow: hidden; }
-.route-loading i { display: block; height: 100%; width: 40%; background: var(--aura); animation: loadbar 0.9s var(--ease) infinite; }
+.route-loading i { display: block; height: 100%; width: 40%; background: var(--primary); animation: loadbar 0.9s var(--ease) infinite; }
 @keyframes loadbar { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 .stage { position: relative; z-index: 1; min-width: 0; padding: 0 clamp(16px, 3vw, 40px) 60px; max-width: 1380px; width: 100%; margin: 0 auto; }
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 0 6px; }
