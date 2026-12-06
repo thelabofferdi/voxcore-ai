@@ -42,16 +42,7 @@ export default function Library() {
       />
       {importing && <div className="mem-import"><UploadZone onChange={refresh} /></div>}
 
-      {o && <Overview o={o} onFilter={(t) => setTab(t)} onCreated={refresh} />}
-
-      <button className="mem-cta" onClick={() => { setImporting((v) => !v); setParams({}, { replace: true }); }}>
-        <span className="mem-cta-ic"><DocumentUpload size={28} /></span>
-        <span className="mem-cta-t">
-          <b>Ajouter des documents</b>
-          <small>PDF, scans, Word, Excel, pages web… c'est ici que l'agent apprend votre entreprise.</small>
-        </span>
-        <ChevronRight size={20} className="mem-cta-go" />
-      </button>
+      {o && <Overview o={o} onFilter={(t) => setTab(t)} onCreated={refresh} onAdd={() => { setImporting((v) => !v); setParams({}, { replace: true }); }} />}
 
       <div className="mem-tabs" role="tablist">
         {([["rayons", "Rayons", BookOpen], ["extraits", "Extraits", FileSearch], ["faits", "Faits", Tags]] as const).map(([k, l, I]) => (
@@ -77,23 +68,33 @@ export default function Library() {
   );
 }
 
-function Overview({ o, onFilter, onCreated }: { o: MemoryOverview; onFilter: (t: Tab) => void; onCreated: () => void }) {
+function Overview({ o, onFilter, onCreated, onAdd }: { o: MemoryOverview; onFilter: (t: Tab) => void; onCreated: () => void; onAdd: () => void }) {
   const total = o.formats.reduce((a, f) => a + f.count, 0) || 1;
   const warn = o.failed + o.low_confidence_chunks + o.disabled_chunks;
   return (
     <section className="mem-ov">
-      <div className="mem-ov-main card-glass">
-        <Jako mood={o.processing ? "thinking" : "idle"} size={96} />
-        <div className="mem-ov-text">
-          <div className="mem-big">
-            <span><b>{num(o.documents)}</b> documents</span><span><b>{num(o.pages)}</b> pages</span><span><b>{num(o.chunks)}</b> extraits</span><span><b>{num(o.facts)}</b> faits</span>
+      <div className="mem-ov-left">
+        <div className="mem-ov-main card-glass">
+          <Jako mood={o.processing ? "thinking" : "idle"} size={96} />
+          <div className="mem-ov-text">
+            <div className="mem-big">
+              <span><b>{num(o.documents)}</b> documents</span><span><b>{num(o.pages)}</b> pages</span><span><b>{num(o.chunks)}</b> extraits</span><span><b>{num(o.facts)}</b> faits</span>
+            </div>
+            <small>{num(o.words)} mots · {num(o.terms)} termes recherchables · {bytes(o.bytes)} d'originaux conservés</small>
+            <div className="mem-bar" role="img" aria-label="Répartition par format">
+              {o.formats.map((f) => <i key={f.kind} title={`${f.label} : ${f.count}`} style={{ flex: f.count / total, background: hue(fmt(f.kind).hue) }} />)}
+            </div>
+            <div className="mem-legend">{o.formats.map((f) => <span key={f.kind}><i style={{ background: hue(fmt(f.kind).hue) }} />{f.label} <b>{f.count}</b></span>)}</div>
           </div>
-          <small>{num(o.words)} mots · {num(o.terms)} termes recherchables · {bytes(o.bytes)} d'originaux conservés</small>
-          <div className="mem-bar" role="img" aria-label="Répartition par format">
-            {o.formats.map((f) => <i key={f.kind} title={`${f.label} : ${f.count}`} style={{ flex: f.count / total, background: hue(fmt(f.kind).hue) }} />)}
-          </div>
-          <div className="mem-legend">{o.formats.map((f) => <span key={f.kind}><i style={{ background: hue(fmt(f.kind).hue) }} />{f.label} <b>{f.count}</b></span>)}</div>
         </div>
+        <button className="mem-cta" onClick={onAdd}>
+          <span className="mem-cta-ic"><DocumentUpload size={28} /></span>
+          <span className="mem-cta-t">
+            <b>Ajouter des documents</b>
+            <small>PDF, scans, Word, Excel, pages web… c'est ici que l'agent apprend votre entreprise.</small>
+          </span>
+          <ChevronRight size={20} className="mem-cta-go" />
+        </button>
       </div>
       <div className="mem-ov-side">
         <div className="card mem-mini">
