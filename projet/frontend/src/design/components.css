@@ -46,11 +46,14 @@
 .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .form-err { background: var(--danger-soft); color: var(--danger-text); border-radius: var(--r-sm); padding: 10px 14px; font-size: 13.5px; font-weight: 500; }
 
-.seg { display: flex; background: var(--bg-2); padding: 4px; border-radius: 14px; gap: 4px; }
-.seg button { white-space: nowrap; flex: 1; border: 0; background: transparent; padding: 8px 12px; border-radius: 10px; font-weight: 600; font-size: 13.5px; color: var(--text-2); display: flex; flex-direction: column; align-items: center; transition: 0.2s; }
-.seg button small { font-weight: 400; }
-.seg button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+.seg { position: relative; display: flex; background: var(--bg-2); padding: 4px; border-radius: 14px; gap: 4px; }
+.seg button { position: relative; white-space: nowrap; flex: 1; border: 0; background: transparent; padding: 8px 12px; border-radius: 10px; font-weight: 600; font-size: 13.5px; color: var(--text-2); display: flex; flex-direction: column; align-items: center; transition: color 0.2s; z-index: 1; }
+.seg button small { position: relative; z-index: 1; font-weight: 400; }
+.seg button.on { color: var(--text); }
 .seg button.on small { color: var(--primary-text); }
+.seg-pill { position: absolute; inset: 0; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-1), inset 0 1px 0 rgba(255, 255, 255, 0.8); z-index: -1; }
+[data-theme="dark"] .seg-pill { box-shadow: var(--shadow-1), inset 0 1px 0 rgba(255, 255, 255, 0.07); }
+.seg-lbl { position: relative; z-index: 1; }
 @media (max-width: 560px) {
   .seg button { white-space: normal; padding: 8px 6px; font-size: 12.5px; line-height: 1.2; }
   .seg button small { font-size: 11px; line-height: 1.25; }

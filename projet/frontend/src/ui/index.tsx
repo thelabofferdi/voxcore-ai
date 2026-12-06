@@ -1,4 +1,5 @@
 import { CheckCircle2, CircleAlert, Loader2, X } from "lucide-react";
+import { motion } from "motion/react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { LOCKUP_W, WORD_CORE, WORD_VOX } from "./wordmark";
@@ -73,14 +74,19 @@ export function Empty({ icon, title, children }: { icon: ReactNode; title: strin
   );
 }
 export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: string; hint?: string }[]; label: string }) {
+  // Pill coulissant (motion layoutId, esprit morphing-tabs) : l'indicateur glisse d'une option à l'autre.
   return (
     <div className="seg" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={value === o.value ? "on" : ""} onClick={() => onChange(o.value)}>
-          <span>{o.label}</span>
-          {o.hint && <small>{o.hint}</small>}
-        </button>
-      ))}
+      {options.map((o) => {
+        const on = value === o.value;
+        return (
+          <button key={o.value} type="button" role="radio" aria-checked={on} className={on ? "on" : ""} onClick={() => onChange(o.value)}>
+            {on && <motion.span layoutId={`seg-pill-${label}`} className="seg-pill" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+            <span className="seg-lbl">{o.label}</span>
+            {o.hint && <small>{o.hint}</small>}
+          </button>
+        );
+      })}
     </div>
   );
 }
