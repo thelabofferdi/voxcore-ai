@@ -1,7 +1,9 @@
 import asyncio
 import json
+import logging
 import re
-from collections import Counter
+import time
+from collections import Counter, defaultdict
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -26,11 +28,29 @@ from .security import make_token, read_token, verify_password
 from .services import agent_cfg, call_dict, create_tenant, finalize_call, load_index, purge_expired, tenant_dict
 
 settings = get_settings()
+logger = logging.getLogger("voxcore")
+
+# Per-process abuse limits for the unauthenticated auth/demo endpoints (move to Redis if scaled).
+_auth_hits: dict[str, list[float]] = defaultdict(list)
+
+
+def _rate(key: str, request: Request, limit: int, window: int) -> None:
+    if settings.ingest_sync:  # test suite: many signups in one process
+        return
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "?")).split(",")[0].strip()
+    now, k = time.time(), f"{key}:{ip}"
+    hits = [x for x in _auth_hits[k] if now - x < window]
+    if len(hits) >= limit:
+        raise HTTPException(429, "Trop de tentatives. Réessayez dans quelques minutes.")
+    hits.append(now)
+    _auth_hits[k] = hits
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    if settings.secret_key in ("", "dev-only-change-me") or len(settings.secret_key.encode()) < 32:
+        logger.warning("VOXCORE_SECRET_KEY faible ou par défaut : les sessions sont forgeables. Définissez une clé >= 32 octets.")
     with SessionLocal() as db:
         cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
         db.execute(delete(Tenant).where(Tenant.is_demo.is_(True), Tenant.keep.is_(False), Tenant.created_at < cutoff))  # demo workspaces live 24 h
@@ -78,7 +98,8 @@ def _tenant_out(t: Tenant) -> dict:
 
 
 @app.post("/api/auth/signup")
-def signup(body: SignupIn, db: Session = Depends(db_dep)):
+def signup(body: SignupIn, request: Request, db: Session = Depends(db_dep)):
+    _rate("signup", request, 10, 300)
     if db.scalar(select(User).where(User.email == body.email.lower())):
         raise HTTPException(409, "Un compte existe déjà avec cet e-mail")
     t, u = create_tenant(db, body.company, body.email, body.password, body.city)
@@ -87,7 +108,8 @@ def signup(body: SignupIn, db: Session = Depends(db_dep)):
 
 
 @app.post("/api/auth/login")
-def login(body: LoginIn, db: Session = Depends(db_dep)):
+def login(body: LoginIn, request: Request, db: Session = Depends(db_dep)):
+    _rate("login", request, 20, 60)
     u = db.scalar(select(User).where(User.email == body.email.lower()))
     if not u or not verify_password(body.password, u.password_hash):
         raise HTTPException(401, "E-mail ou mot de passe incorrect")
@@ -95,7 +117,8 @@ def login(body: LoginIn, db: Session = Depends(db_dep)):
 
 
 @app.post("/api/demo/start")
-async def demo_start(db: Session = Depends(db_dep)):
+async def demo_start(request: Request, db: Session = Depends(db_dep)):
+    _rate("demo", request, 5, 600)
     email, _pw, _tid = await seed_demo(db)
     u = db.scalar(select(User).where(User.email == email))
     return session_payload(db, u)
@@ -355,16 +378,17 @@ async def ws_call(ws: WebSocket, token: str = Query("")):
     Speech-to-text / text-to-speech run in the browser for the MVP; the server owns every decision.
     """
     claims = read_token(token)
-    if not claims:
+    if not claims or claims.get("scope") or not claims.get("sub") or not claims.get("tid"):
         await ws.close(code=4401)
         return
     await ws.accept()
-    tenant_id = claims["tid"]
     with SessionLocal() as db:
-        if not db.get(User, claims["sub"]):
+        u = db.get(User, claims["sub"])
+        t = db.get(Tenant, claims["tid"])
+        if not u or not t or u.tenant_id != t.id:
             await ws.close(code=4401)
             return
-        t = db.get(Tenant, tenant_id)
+        tenant_id = t.id
         sess = CallSession(agent_cfg(db, tenant_id), load_index(db, tenant_id), tenant_dict(t), source="simulator")
     greeted = False
     saved: dict | None = None

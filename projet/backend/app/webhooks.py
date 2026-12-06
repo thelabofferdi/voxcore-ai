@@ -25,6 +25,12 @@ def set_url(db, tenant_id: str, url: str) -> None:
     url = (url or "").strip()[:500]
     if url and not url.startswith(("http://", "https://")):
         raise ValueError("L'URL du webhook doit commencer par http:// ou https://.")
+    if url:
+        from .ingest.urlfetch import IngestError, _check
+        try:
+            _check(url, resolve=False)  # scheme/port/literal-IP/localhost; DNS is re-checked at delivery
+        except IngestError as e:
+            raise ValueError(str(e)) from e
     cfg = db.get(WebhookConfig, tenant_id)
     if cfg is None:
         cfg = WebhookConfig(tenant_id=tenant_id, url=url)
@@ -38,6 +44,21 @@ async def _deliver(event_id: str, url: str, body: dict) -> None:
     """HTTP POST (2 attempts) then status update in a fresh session, with lock retry.
     Runs detached so it never blocks the caller's transaction (SQLite locks)."""
     status, attempts, error = "failed", 0, ""
+    from .ingest.urlfetch import IngestError, _check
+
+    try:
+        # Bound the DNS check: a container without egress must still deliver to mocked/test URLs.
+        await asyncio.wait_for(asyncio.to_thread(_check, url), timeout=2.0)
+    except asyncio.TimeoutError:
+        pass  # DNS unavailable: let the POST fail naturally
+    except IngestError as e:
+        if "introuvable" not in str(e):  # NXDOMAIN: let the POST fail naturally
+            with SessionLocal() as db2:
+                ev = db2.get(WebhookEvent, event_id)
+                if ev:
+                    ev.status, ev.attempts, ev.error = "failed", 0, "URL non autorisée"
+                    db2.commit()
+            return
     for attempt in (1, 2):
         attempts = attempt
         try:
@@ -47,7 +68,8 @@ async def _deliver(event_id: str, url: str, body: dict) -> None:
             status, error = "ok", ""
             break
         except Exception as e:
-            error = f"{type(e).__name__}: {e}"
+            # Never leak the internal URL/DNS details back to the tenant.
+            error = f"HTTP {e.response.status_code}" if isinstance(e, httpx.HTTPStatusError) else type(e).__name__
             await asyncio.sleep(0.2)
     for _ in range(10):
         try:

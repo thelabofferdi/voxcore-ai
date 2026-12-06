@@ -21,6 +21,9 @@ def _check(url: str, resolve: bool = True) -> None:
         raise IngestError("Lien invalide : utilisez une adresse http(s).")
     if u.port not in (None, 80, 443, 8080, 8443):
         raise IngestError("Port non autorisé.")
+    host = u.hostname.lower().rstrip(".")
+    if host in ("localhost", "metadata.google.internal") or host.endswith(".internal") or host.endswith(".local"):
+        raise IngestError("Adresse non autorisée (réseau interne).")
     # literal IPs are always checked; DNS resolution only when resolve=True (it needs egress,
     # and with a fetch proxy the relay re-runs the full check host-side anyway)
     try:

@@ -95,10 +95,15 @@ def load_index(db: Session, tenant_id: str) -> Index:
 
 
 def next_open_slot(t: Tenant, from_dt: datetime) -> datetime:
-    """Next opening moment in LOCAL_TZ: today at open_hour if it is still ahead, else tomorrow."""
+    """Next opening moment in LOCAL_TZ, skipping weekends: today at open_hour if still ahead,
+    else tomorrow, then forward to Monday."""
     local = from_dt.astimezone(LOCAL_TZ)
     today_open = local.replace(hour=t.open_hour, minute=0, second=0, microsecond=0)
-    return today_open if local < today_open else today_open + timedelta(days=1)
+    if local >= today_open:
+        today_open += timedelta(days=1)
+    while today_open.weekday() >= 5:  # Saturday/Sunday closed
+        today_open += timedelta(days=1)
+    return today_open
 
 
 def agent_cfg(db: Session, tenant_id: str) -> dict:
