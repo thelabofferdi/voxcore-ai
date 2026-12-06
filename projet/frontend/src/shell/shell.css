@@ -6,7 +6,7 @@
 .rail.collapsed .logo span, .rail.collapsed .nav-label, .rail.collapsed .rail-card, .rail.collapsed .who-t, .rail.collapsed .rail-collapse-label { display: none; }
 .rail.collapsed .rail-top { justify-content: center; }
 .rail.collapsed .rail-top .icon-btn { display: none; }
-.rail nav { display: flex; flex-direction: column; gap: 4px; margin: auto 0; }
+.rail nav { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
 .nav { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; color: var(--text-2); font-weight: 550; font-size: 14.5px; position: relative; transition: background 0.2s, color 0.2s; }
 .rail.collapsed .nav { justify-content: center; padding: 12px 0; }
 .nav:hover { background: var(--bg-2); color: var(--text); }
@@ -73,7 +73,7 @@
   .rail nav .nav { font-size: 9.5px; padding: 7px 3px; }
 }
 
-.rail-jako { display: flex; justify-content: center; padding: 8px 0 4px; opacity: .95; }
+.rail-jako { display: flex; justify-content: center; padding: 4px 0 0; opacity: .95; }
 .rail-jako .jk { width: 86px; height: auto; }
 
 /* .card-glass sets position:relative for its gradient border — restore sticky where a glass card must stay pinned */
