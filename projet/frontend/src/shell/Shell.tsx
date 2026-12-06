@@ -10,15 +10,15 @@ import Jako from "../ui/Jako";
 import { CommandPalette } from "./CommandPalette";
 import "./shell.css";
 
-// Chronologie d'usage : on commence par la démo, on alimente la mémoire, on règle l'agent,
-// on partage le lien, on suit les appels. L'accueil reste en dernier.
+// UX attendue d'un outil de standard IA : vue d'ensemble d'abord, puis l'activité
+// (appels), la diffusion (liens), la configuration (agent, mémoire), le test en dernier.
 const NAV = [
-  { to: "/app/atelier", label: "Démo", icon: FlaskConical },
-  { to: "/app/memoire", label: "Mémoire", icon: BookOpen },
-  { to: "/app/agent", label: "Agent", icon: AudioWaveform },
-  { to: "/app/liens", label: "Liens d'appel", icon: Link2 },
-  { to: "/app/appels", label: "Journal", icon: ListChecks },
   { to: "/app", label: "Accueil", icon: LayoutGrid, end: true },
+  { to: "/app/appels", label: "Appels", icon: ListChecks },
+  { to: "/app/liens", label: "Liens", icon: Link2 },
+  { to: "/app/agent", label: "Agent", icon: AudioWaveform },
+  { to: "/app/memoire", label: "Mémoire", icon: BookOpen },
+  { to: "/app/atelier", label: "Atelier", icon: FlaskConical },
 ];
 
 export default function Shell() {
