@@ -11,10 +11,18 @@ import "./calls.css";
 
 const PILLS = [
   { key: "", label: "Tous" },
-  { key: "lead_qualifie", label: "Leads" },
   { key: "a_rappeler", label: "À rappeler" },
+  { key: "lead_qualifie", label: "Leads" },
   { key: "transfere", label: "Transférés" },
   { key: "resolu", label: "Résolus" },
+];
+
+// Kanban : une colonne par issue, dans l'ordre de traitement (rappels d'abord, résolus en archive).
+const COLS: { key: Call["outcome"]; label: string; tone: "warn" | "primary" | "info" | "ok"; hint: string }[] = [
+  { key: "a_rappeler", label: "À rappeler", tone: "warn", hint: "un rappel est promis" },
+  { key: "lead_qualifie", label: "Leads qualifiés", tone: "primary", hint: "coordonnées + besoin chiffré" },
+  { key: "transfere", label: "Transférés", tone: "info", hint: "passés à un humain" },
+  { key: "resolu", label: "Résolus", tone: "ok", hint: "réponse donnée, sans suite" },
 ];
 
 const channel = (c: Call) => c.link_label || (c.source === "simulator" ? "Atelier" : c.source === "demo" ? "Démo" : "Lien supprimé");
@@ -207,59 +215,67 @@ export default function Calls() {
       )}
 
       {items.length > 0 && (
-        <div className="jr-table-wrap">
-          <table className="jr-table">
-            <thead>
-              <tr>
-                <th scope="col">Quand</th>
-                <th scope="col">Appelant</th>
-                <th scope="col">Motif</th>
-                <th scope="col">Service</th>
-                <th scope="col">Canal</th>
-                <th scope="col">Durée</th>
-                <th scope="col">Issue</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((c) => (
-                <tr
-                  key={c.id}
-                  tabIndex={0}
-                  className={openId === c.id ? "on" : ""}
-                  aria-label={`Ouvrir l'appel de ${c.caller_name || "un appelant inconnu"} du ${dayLabel(c.started_at)}`}
-                  onClick={() => openRow(c.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      openRow(c.id);
-                    }
-                  }}
-                >
-                  <td data-l="Quand">
-                    <span className="jr-day">
-                      {dayLabel(c.started_at)}
-                      {c.off_hours && <Moon size={13} className="jr-moon" aria-label="hors horaires" />}
-                    </span>
-                    <span className="jr-time">{hhmm(c.started_at)}</span>
-                  </td>
-                  <td data-l="Appelant">
-                    <b>{c.caller_name || "Inconnu"}</b>
-                    <small>{c.caller_phone_masked || "aucun numéro"}</small>
-                  </td>
-                  <td data-l="Motif">{MOTIVES[c.motive] ?? c.motive}</td>
-                  <td data-l="Service"><span className="jr-svc">{c.summary?.service_label || "—"}</span></td>
-                  <td data-l="Canal">{channel(c)}</td>
-                  <td data-l="Durée">{dur(c.duration_s)}</td>
-                  <td data-l="Issue">
-                    <Badge tone={OUTCOMES[c.outcome].tone}>{OUTCOMES[c.outcome].label}</Badge>
-                    {c.summary?.action === "rappel_conseiller" && (c.callback_done ? <Badge tone="ok">rappel fait</Badge> : <Badge tone="warn">rappel à faire</Badge>)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {total > items.length && <p className="jr-more">{num(total - items.length)} appels plus anciens ne sont pas affichés. Affinez les filtres pour les retrouver.</p>}
+        <div className="kb-board" role="list" aria-label="Appels par issue">
+          {COLS.map((col) => {
+            const cards = items.filter((c) => c.outcome === col.key);
+            return (
+              <section key={col.key} className="kb-col" aria-label={`${col.label} : ${cards.length} appel${cards.length > 1 ? "s" : ""}`}>
+                <header className="kb-col-h">
+                  <span className={`kb-dot kb-${col.tone}`} aria-hidden />
+                  <b>{col.label}</b>
+                  <span className="kb-count">{num(cards.length)}</span>
+                  <small>{col.hint}</small>
+                </header>
+                <div className="kb-cards">
+                  {cards.map((c) => (
+                    <article
+                      key={c.id}
+                      role="listitem"
+                      tabIndex={0}
+                      className={`kb-card ${openId === c.id ? "on" : ""}`}
+                      aria-label={`Ouvrir l'appel de ${c.caller_name || "un appelant inconnu"} du ${dayLabel(c.started_at)}`}
+                      onClick={() => openRow(c.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          openRow(c.id);
+                        }
+                      }}
+                    >
+                      <div className="kb-top">
+                        <b>{c.caller_name || "Appelant inconnu"}</b>
+                        <span className="kb-when">
+                          {dayLabel(c.started_at)} · {hhmm(c.started_at)}
+                          {c.off_hours && <Moon size={12} className="jr-moon" aria-label="hors horaires" />}
+                        </span>
+                      </div>
+                      <p className="kb-motive">{MOTIVES[c.motive] ?? c.motive}</p>
+                      <div className="kb-meta">
+                        <span>{channel(c)}</span>
+                        <span aria-hidden>·</span>
+                        <span>{dur(c.duration_s)}</span>
+                        {c.summary?.service_label && (
+                          <>
+                            <span aria-hidden>·</span>
+                            <span className="kb-svc">{c.summary.service_label}</span>
+                          </>
+                        )}
+                      </div>
+                      {c.caller_phone_masked && <span className="kb-phone">{c.caller_phone_masked}</span>}
+                      {c.summary?.action === "rappel_conseiller" && (
+                        <span className={`kb-cb ${c.callback_done ? "done" : ""}`}>{c.callback_done ? "Rappel fait" : "Rappel à faire"}</span>
+                      )}
+                    </article>
+                  ))}
+                  {cards.length === 0 && <p className="kb-empty">Aucun appel</p>}
+                </div>
+              </section>
+            );
+          })}
         </div>
+      )}
+      {items.length > 0 && total > items.length && (
+        <p className="jr-more">{num(total - items.length)} appels plus anciens ne sont pas affichés. Affinez les filtres pour les retrouver.</p>
       )}
 
       {/* ------------------------------------------------------------- drawer */}
