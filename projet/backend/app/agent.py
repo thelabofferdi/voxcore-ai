@@ -62,11 +62,13 @@ _GENERIC_OFFER_RE = re.compile(
 # Robust fallback: ANY phrasing asking what the company offers ("dis-moi ce que vous proposez",
 # "l'agence Étoile fait quoi comme service") = offer word + second person. Never refuse those when
 # the tenant has documents: answer with the catalogue overview instead of "hors périmètre".
-_OFFER_WORDS_RE = re.compile(r"propose|proposez|offre|offrons|service|prestation|catalogue|vendez|activite|metier", re.I)
+_OFFER_WORDS_RE = re.compile(r"propose|proposez|offre|offrons|service|prestation|catalogue|vendez|activite|metier|tarif|prix|cout|combien|delai|délai", re.I)
 _ABOUT_US_RE = re.compile(r"\b(vous|votre|vos|l.?agence|l.?entreprise|la societe|la boite|vous meme)\b", re.I)
 
 REPEAT_RE = re.compile(r"^(hein|quoi|pardon|repete|repite|répète|repetez|répétez|vous pouvez repeter|j'ai pas compris|j ai pas compris|pouvez vous repeter|comment)\s*[.?!]?$", re.I)
 VAGUE_RE = re.compile(r"\b(il|elle|ca|cela|ceci|ce produit|c'est|combien|ça|ça coute|livrez|livraison la|où|quand)\b", re.I)
+# Turns that clearly continue the previous subject: conjunctions and demonstrative/possessive pronouns.
+COREF_RE = re.compile(r"^(et|mais|alors|donc|du coup|en plus|aussi|sinon|leurs?|ceux|elles?|ces|ça|cela|de quoi|combien)\b", re.I)
 SMALLTALK: list[tuple[re.Pattern, str]] = [
     (re.compile(r"(ca va|comment (vas tu|allez vous|tu vas))", re.I), "Ça va très bien, merci ! Et vous, puis-je vous renseigner sur nos offres ?"),
     (re.compile(r"(es tu|êtes vous|es un|etre un) (un |une )?(robot|bot|ia|intelligence artificielle|machine|ordinateur|programme)\b", re.I), "Je suis l'assistant virtuel de {company} : je réponds à partir des documents officiels de l'entreprise, et je passe la main à un conseiller si besoin."),
@@ -332,18 +334,25 @@ class CallSession:
         terms = tokens(query)
         full_query = query
         low_q = fold(query)
-        # coreference: "il coûte combien ?", "et la livraison ?" → prepend the previous subject
-        if (len(terms) <= 1 or VAGUE_RE.search(low_q) or more) and self.last_query:
-            full_query = self.last_query + " " + query if not more else self.last_query
+        # Coreference ("il coûte combien ?", "et leurs tarifs ?", "et la livraison ?") is resolved
+        # lazily: search the question as-is first, and only prepend the previous subject when the
+        # coverage is too low — otherwise "délai de livraison" would inherit the previous topic.
+        looks_coref = (len(terms) <= 2 or VAGUE_RE.search(low_q) or COREF_RE.match(low_q) or more) and bool(self.last_query)
         from . import embeddings
 
         qvec = await embeddings.embed_query(full_query) if self.index.vectors else None  # skip the API call when nothing is embedded
         ret = self.index.search(full_query, query_vec=qvec)
+        if looks_coref and not more and (not ret.hits or ret.confidence < s.min_coverage):
+            full_query = (self.last_query[-200:] + " " + query).strip()  # cap: no unbounded accumulation
+            qvec2 = await embeddings.embed_query(full_query) if self.index.vectors else None
+            ret2 = self.index.search(full_query, query_vec=qvec2)
+            if ret2.hits and ret2.confidence > ret.confidence:
+                ret, qvec = ret2, qvec2
         # Generic "what do you offer?" questions ("quels services ?", "dis-moi ce que vous proposez…")
         # rarely match the corpus lexically: re-query with pure offer vocabulary so the catalogue
         # chunks surface, and let the LLM summarise them (its out_of_scope guardrail still applies).
         generic_offer = bool(_GENERIC_OFFER_RE.search(fold(full_query))) or bool(
-            _OFFER_WORDS_RE.search(low_q) and _ABOUT_US_RE.search(low_q)
+            _OFFER_WORDS_RE.search(fold(full_query)) and _ABOUT_US_RE.search(fold(full_query))
         )
         if generic_offer:
             alt = self.index.search("offres tarifs catalogue prestations services", query_vec=qvec)
@@ -370,7 +379,7 @@ class CallSession:
                         if h and h not in heads and len(heads) < 4:
                             heads.append(h)
                     if heads:
-                        return Turn("De quel service parlez-vous exactement ? " + " · ".join(heads) + " ?", "clarify")
+                        return Turn("Je n'ai pas bien saisi : vous parlez d'un de nos services (" + " · ".join(heads) + ") ou d'autre chose ?", "clarify")
                 return self._out_of_scope(ret, full_query)
 
         hits = ret.hits[:4]
@@ -379,8 +388,12 @@ class CallSession:
         if llm.enabled and on_delta is not None:
             # Realtime path: stream the LLM answer, the caller hears each sentence as it is generated.
             text, used, mode, flag = await self._llm_answer_stream(full_query, hits, on_delta)
-            if text is None and mode != "out_of_scope":
+            if mode == "out_of_scope":
+                return self._out_of_scope(ret, full_query)  # HORS_PERIMETRE from the stream: refuse properly, don't extract
+            if text is None:
                 text, used, mode, flag = await self._llm_answer(full_query, hits)
+                if text is None and mode == "out_of_scope":
+                    return self._out_of_scope(ret, full_query)
         elif llm.enabled:
             text, used, mode, flag = await self._llm_answer(full_query, hits)
             if text is None and mode == "out_of_scope":
@@ -488,6 +501,7 @@ class CallSession:
             "sans liste ni markdown, sans copier-coller des extraits, texte simple (pas de JSON). "
             "Ne commence JAMAIS par Bonjour/Bonsoir si la conversation a déjà commencé (regarde l'HISTORIQUE). "
             "Ne répète pas une information que tu as déjà dite dans l'historique. "
+            "Réponds à la DERNIERE question du client en tenant compte de tout l'HISTORIQUE (qui a demandé quoi, quel sujet en cours). "
             "RÈGLES ABSOLUES : réponds uniquement avec les EXTRAITS fournis. N'invente jamais un tarif, un délai, un chiffre. "
             "Si les extraits ne contiennent pas la réponse, réponds exactement : HORS_PERIMETRE."
         )
@@ -510,7 +524,7 @@ class CallSession:
         text = buf.strip()
         if not text:
             return None, set(), "extractive_fallback", "repli_extractif"
-        if text.upper().startswith("HORS_PERIMETRE"):
+        if "HORS_PERIMETRE" in text.upper():  # anywhere in the stream, not only at the start
             return None, set(), "out_of_scope", None
         if not numbers_grounded(text, [h.text for h in hits]):
             return None, set(), "extractive_fallback", "repli_extractif"

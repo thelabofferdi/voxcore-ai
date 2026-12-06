@@ -210,7 +210,7 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
                 const now = performance.now();
                 if (rms > 0.02) { voiced = true; lastVoice = now; }
                 const mr = mrRef.current;
-                if (mr && mr.state !== "inactive" && ((voiced && now - lastVoice > 800) || now - segStart > 6000)) {
+                if (mr && mr.state !== "inactive" && ((voiced && now - lastVoice > 1000) || now - segStart > 6000)) {
                   segStart = now; voiced = false;
                   try { mr.stop(); } catch { /* noop */ }
                 }
