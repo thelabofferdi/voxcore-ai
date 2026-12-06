@@ -88,6 +88,7 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
   const ttsQueue = useRef<string[]>([]);  // sentences waiting for server TTS
   const ttsBusy = useRef(false);
   const ttsDoneCbs = useRef<Array<() => void>>([]); // callbacks à exécuter quand la file est vide
+  const serverVoiceRef = useRef(false);   // voix serveur configurée pour cet appel : ne JAMAIS mélanger avec la voix du navigateur
   const micRef = useRef(false);
   const speakingRef = useRef(false);
   const bargeRef = useRef(false);
@@ -253,6 +254,15 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
     try { r.start(); } catch { rec.current = null; }
   }, [send, userSays]);
 
+  // TTS serveur avec une reprise : si la voix serveur est configurée mais qu'un morceau échoue,
+  // on retente une fois avant de conclure (le fallback navigateur n'est jamais utilisé dans ce cas).
+  const ttsOnce = useCallback(async (t: string): Promise<Blob | null> => {
+    const b = await ttsBlob(t, publicSlug(), timbreRef.current);
+    if (b || !serverVoiceRef.current) return b;
+    await new Promise((r) => setTimeout(r, 350));
+    return ttsBlob(t, publicSlug(), timbreRef.current);
+  }, []);
+
   // Sentence-by-sentence server TTS playback: each sentence is synthesised and played while the
   // LLM is still generating the next one — that is what makes the call feel realtime.
   const playTtsQueue = useCallback((done?: () => void) => {
@@ -265,9 +275,15 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
     const next = ttsQueue.current.shift();
     if (!next) { drain(); return; }
     ttsBusy.current = true;
-    ttsBlob(next, publicSlug(), timbreRef.current).then((blob) => {
+    ttsOnce(next).then((blob) => {
       ttsBusy.current = false;
-      if (!blob || !voiceRef.current) { if (!blob) speakFallback(next, () => playTtsQueue()); else playTtsQueue(); return; }
+      if (!voiceRef.current) { playTtsQueue(); return; }
+      if (!blob) {
+        // Voix serveur prévue mais morceau indisponible : on saute le morceau plutôt que de
+        // basculer sur la voix du navigateur au milieu de la réponse (mélange de voix inaudible).
+        if (serverVoiceRef.current) { playTtsQueue(); return; }
+        speakFallback(next, () => playTtsQueue()); return;
+      }
       try {
         srvAudio.current?.pause();
         const a = new Audio(URL.createObjectURL(blob));
@@ -283,10 +299,10 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
         a.onended = fin; a.onerror = fin;
         a.play().catch(fin);
       } catch {
-        speakFallback(next, () => playTtsQueue());
+        if (serverVoiceRef.current) playTtsQueue(); else speakFallback(next, () => playTtsQueue());
       }
     }).catch(() => { ttsBusy.current = false; playTtsQueue(); });
-  }, [stopRec, startRec]);
+  }, [stopRec, startRec, ttsOnce]);
 
   const enqueueTts = useCallback((sentence: string) => {
     ttsQueue.current.push(sentence);
@@ -295,10 +311,11 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
 
   const speak = useCallback((t: string, then?: () => void) => {
     if (!voiceRef.current) { then?.(); return; }
-    // Server voice (RodiumAi TTS) preferred when available; browser Web Speech as fallback.
-    if (capsRef.current?.tts) {
-      ttsBlob(t, publicSlug(), timbreRef.current).then((blob) => {
-        if (!blob || !voiceRef.current) { if (!blob) speakFallback(t, then); else then?.(); return; }
+    // Server voice (RodiumAi TTS) preferred when available; browser Web Speech only when no server voice at all.
+    if (serverVoiceRef.current) {
+      ttsOnce(t).then((blob) => {
+        if (!voiceRef.current) { then?.(); return; }
+        if (!blob) { then?.(); return; } // voix serveur en panne : on ne mélange pas avec la voix du navigateur
         try {
           srvAudio.current?.pause();
           const a = new Audio(URL.createObjectURL(blob));
@@ -314,13 +331,13 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
           a.onended = done; a.onerror = done;
           a.play().catch(() => done());
         } catch {
-          speakFallback(t, then);
+          if (serverVoiceRef.current) then?.(); else speakFallback(t, then);
         }
       });
       return;
     }
     speakFallback(t, then);
-  }, [startRec, stopRec]);
+  }, [startRec, stopRec, ttsOnce]);
 
   const speakFallback = useCallback((t: string, then?: () => void) => {
     const synth = window.speechSynthesis;
@@ -345,6 +362,7 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
   const start = useCallback(async (o: { callerName?: string } = {}) => {
     setErr(""); setMsgs([]); setSummary(null); setResult(null); setHandoff(null); setSecs(0); endAfterSpeech.current = false;
     capsRef.current = (await voiceCaps())?.voice ?? null; // RodiumAi voice wired?
+    serverVoiceRef.current = !!capsRef.current?.tts; // une seule voix pour tout l'appel : serveur si dispo, navigateur sinon — jamais les deux
     setSrvVoice(!!(capsRef.current?.stt || capsRef.current?.tts));
     const cur = optsRef.current;
     try {
