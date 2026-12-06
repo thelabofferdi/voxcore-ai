@@ -24,7 +24,7 @@
 /* ------------------------------------------------------------------- kpi */
 .dash-kpi { grid-column: span 2; padding: 18px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-1); display: flex; flex-direction: column; gap: 8px; transition: transform 0.25s var(--ease), border-color 0.25s; }
 .dash-kpi:hover { transform: translateY(-2px); border-color: var(--line-strong); }
-.dash-kpi-top { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.dash-kpi-top { display: flex; align-items: center; gap: 8px; padding-bottom: 10px; }
 .dash-kpi-ic { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary-text); flex: none; }
 .dash-kpi-l { font-size: 13px; font-weight: 600; color: var(--text-2); }
 .dash-kpi-top .dash-trend { margin-left: auto; }
@@ -40,9 +40,9 @@
 .dash-trend.down { background: var(--sun-soft); color: var(--sun-text); }
 
 /* ----------------------------------------------------------------- tiles */
-/* tuiles délimitées : en-tête + séparateur + corps */
-.dash-tile { padding: 0; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-1); display: flex; flex-direction: column; }
-.dash-tile-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 16px 20px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+/* tuiles délimitées : bandeau d'en-tête teinté (aplat) + corps, sans filet */
+.dash-tile { padding: 0; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-1); display: flex; flex-direction: column; overflow: hidden; }
+.dash-tile-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 16px 20px 14px; background: var(--surface-2); flex-wrap: wrap; }
 .dash-tile > *:not(.dash-tile-h) { margin: 14px 20px 0; }
 .dash-tile > *:not(.dash-tile-h) + *:not(.dash-tile-h) { margin-top: 14px; }
 .dash-tile > *:last-child { margin-bottom: 20px; }

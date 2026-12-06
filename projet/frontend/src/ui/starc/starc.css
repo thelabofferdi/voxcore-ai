@@ -1,0 +1,40 @@
+/* Portages de starc007/ui-components (github.com/starc007/ui-components), adaptés aux tokens VoxCore. */
+
+/* ------------------------------------------------------------- Citations
+   Citations numérotées [1] [2]… + panneau « Sources » dépliable
+   (porté de components/agents/citations + agent-disclosure). */
+.cites { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cite-n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 7px; background: var(--primary-soft); color: var(--primary-text); font: 700 11.5px var(--font-mono); border: 0; cursor: pointer; transition: 0.2s; }
+.cite-n:hover, .cite-n.on { background: var(--primary); color: #fff; }
+.cite-doc { display: inline-flex; align-items: center; gap: 5px; max-width: 210px; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--bg-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; }
+.cite-doc span { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cite-doc em { font: 600 11px var(--font-mono); font-style: normal; color: var(--text-3); }
+.cite-panel { width: 100%; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; animation: rise 0.25s var(--ease); }
+.cite-panel-h { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); display: flex; align-items: center; gap: 6px; }
+.cite-item { display: flex; gap: 8px; font-size: 12.5px; line-height: 1.45; }
+.cite-item b { color: var(--primary-text); font: 700 11.5px var(--font-mono); flex: none; padding-top: 1px; }
+.cite-item div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cite-item div b { color: var(--text); font-family: var(--font-body); font-size: 12.5px; padding: 0; }
+.cite-item div em { font-style: normal; color: var(--text-2); }
+
+/* ------------------------------------------------------- ThinkingShimmer
+   Texte « Jako réfléchit… » balayé par un dégradé (porté de
+   components/motion/text-shimmer + loading-states/thinking-shimmer). */
+.shimmer-text { background: linear-gradient(100deg, var(--text-3) 32%, var(--primary-text) 50%, var(--text-3) 68%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer-sweep 1.7s linear infinite; }
+@keyframes shimmer-sweep { from { background-position: 130% 0; } to { background-position: -90% 0; } }
+
+/* ---------------------------------------------------------------- Donut
+   Donut animé (porté de components/charts/donut-chart), légende à côté. */
+.donut-wrap { display: flex; align-items: center; gap: 18px; }
+.donut { flex: none; }
+.donut circle { fill: none; stroke-linecap: round; }
+.donut-track { stroke: var(--bg-2); }
+.donut-c { text-anchor: middle; }
+.donut-v { font: 650 20px var(--font-display); fill: var(--text); letter-spacing: -0.02em; }
+.donut-l { font-size: 11px; fill: var(--text-3); font-weight: 600; }
+.donut-legend { display: flex; flex-direction: column; gap: 7px; min-width: 0; flex: 1; }
+.donut-leg { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); }
+.donut-leg i { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+.donut-leg b { margin-left: auto; font-family: var(--font-mono); font-size: 12px; color: var(--text); }
+.donut-leg span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 480px) { .donut-wrap { flex-direction: column; align-items: flex-start; } }

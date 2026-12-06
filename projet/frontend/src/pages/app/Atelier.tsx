@@ -10,9 +10,11 @@ import { Badge, PageHead, Switch, useAsync, useToast } from "../../ui";
 import Jako, { type JakoMood } from "../../ui/Jako";
 import AgentStatus, { type AgentPhase } from "../../ui/rare/AgentStatus";
 import StreamText from "../../ui/rare/StreamText";
+import Citations from "../../ui/starc/Citations";
+import ThinkingShimmer from "../../ui/starc/ThinkingShimmer";
 
 const ORB_MOOD: Record<string, JakoMood> = { speaking: "speaking", thinking: "thinking", listening: "listening", idle: "idle", off: "sleeping" };
-import { ErrState, FlagChip, JsonView, SourceChips, copyText } from "./_shared";
+import { ErrState, FlagChip, JsonView, copyText } from "./_shared";
 import "./atelier.css";
 
 const QUICK = ["Quel est le tarif d'une campagne vidéo ?", "Vous faites de la photo produit ?", "Je veux parler à quelqu'un", "Vous êtes ouverts le samedi ?"];
@@ -198,7 +200,7 @@ export default function Atelier() {
                 <div className="bubble">{m.role === "agent" && m.id === lastId ? <StreamText text={m.text} active /> : m.text}</div>
                 {m.role === "agent" && (m.sources?.length || m.flag || m.interrupted || (m.mode && m.mode !== "offline" && m.latency)) && (
                   <div className="at-meta">
-                    <SourceChips sources={m.sources} />
+                    <Citations sources={m.sources} />
                     {m.flag && <FlagChip flag={m.flag} />}
                     {m.interrupted && <span className="badge badge-warn">Interrompu</span>}
                     {m.mode && m.mode !== "offline" && m.latency ? <span className="at-lat" title="Temps de réponse du moteur">{m.latency} ms</span> : null}
@@ -208,11 +210,8 @@ export default function Atelier() {
             ))}
             {call.thinking && (
               <div className="msg agent">
-                <div className="bubble typing">
-                  <i />
-                  <i />
-                  <i />
-                </div>
+                <span className="msg-role">Jako · agent</span>
+                <ThinkingShimmer />
               </div>
             )}
             <div ref={endRef} />

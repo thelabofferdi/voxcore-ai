@@ -1,18 +1,29 @@
-import { Archive, FileCode2, FileJson, FileSpreadsheet, FileText, FileType2, Globe, Image as ImageIcon, Mail, Presentation, type LucideIcon } from "lucide-react";
+import type { ComponentType } from "react";
+// Icônes reicon (github.com/dqev/reicon — package reicon-react), weight Outline 24px comme lucide.
+import FilePdf from "reicon-react/icons/FilePdf";
+import Doc from "reicon-react/icons/Doc";
+import FileText from "reicon-react/icons/FileText";
+import ChartBar from "reicon-react/icons/ChartBar";
+import Presentation from "reicon-react/icons/Presentation";
+import Globe from "reicon-react/icons/Globe";
+import Envelope from "reicon-react/icons/Envelope";
+import ChartPie from "reicon-react/icons/ChartPie";
+import FileZip from "reicon-react/icons/FileZip";
+import Image from "reicon-react/icons/Image";
 
-export type FormatMeta = { icon: LucideIcon; hue: number; family: string };
+export type FormatMeta = { icon: ComponentType<{ size?: number | string; className?: string }>; hue: number; family: string };
 const F: Record<string, FormatMeta> = {
-  pdf: { icon: FileText, hue: 255, family: "Document" },
-  docx: { icon: FileType2, hue: 215, family: "Document" }, odt: { icon: FileType2, hue: 215, family: "Document" }, rtf: { icon: FileType2, hue: 215, family: "Document" },
+  pdf: { icon: FilePdf, hue: 255, family: "Document" },
+  docx: { icon: Doc, hue: 215, family: "Document" }, odt: { icon: Doc, hue: 215, family: "Document" }, rtf: { icon: Doc, hue: 215, family: "Document" },
   txt: { icon: FileText, hue: 230, family: "Texte" }, md: { icon: FileText, hue: 230, family: "Texte" },
-  xlsx: { icon: FileSpreadsheet, hue: 152, family: "Tableur" }, ods: { icon: FileSpreadsheet, hue: 152, family: "Tableur" }, csv: { icon: FileSpreadsheet, hue: 152, family: "Tableur" }, tsv: { icon: FileSpreadsheet, hue: 152, family: "Tableur" },
+  xlsx: { icon: ChartBar, hue: 152, family: "Tableur" }, ods: { icon: ChartBar, hue: 152, family: "Tableur" }, csv: { icon: ChartBar, hue: 152, family: "Tableur" }, tsv: { icon: ChartBar, hue: 152, family: "Tableur" },
   pptx: { icon: Presentation, hue: 28, family: "Présentation" }, odp: { icon: Presentation, hue: 28, family: "Présentation" },
   html: { icon: Globe, hue: 190, family: "Web" },
-  eml: { icon: Mail, hue: 330, family: "E-mail" },
-  json: { icon: FileJson, hue: 300, family: "Données" }, xml: { icon: FileCode2, hue: 300, family: "Données" },
-  zip: { icon: Archive, hue: 45, family: "Archive" },
-  png: { icon: ImageIcon, hue: 172, family: "Image · OCR" }, jpg: { icon: ImageIcon, hue: 172, family: "Image · OCR" }, webp: { icon: ImageIcon, hue: 172, family: "Image · OCR" },
-  gif: { icon: ImageIcon, hue: 172, family: "Image · OCR" }, tiff: { icon: ImageIcon, hue: 172, family: "Image · OCR" }, bmp: { icon: ImageIcon, hue: 172, family: "Image · OCR" }, heic: { icon: ImageIcon, hue: 172, family: "Image · OCR" },
+  eml: { icon: Envelope, hue: 330, family: "E-mail" },
+  json: { icon: ChartPie, hue: 300, family: "Données" }, xml: { icon: ChartPie, hue: 300, family: "Données" },
+  zip: { icon: FileZip, hue: 45, family: "Archive" },
+  png: { icon: Image, hue: 172, family: "Image · OCR" }, jpg: { icon: Image, hue: 172, family: "Image · OCR" }, webp: { icon: Image, hue: 172, family: "Image · OCR" },
+  gif: { icon: Image, hue: 172, family: "Image · OCR" }, tiff: { icon: Image, hue: 172, family: "Image · OCR" }, bmp: { icon: Image, hue: 172, family: "Image · OCR" }, heic: { icon: Image, hue: 172, family: "Image · OCR" },
 };
 export const fmt = (kind: string): FormatMeta => F[kind] ?? { icon: FileText, hue: 240, family: "Document" };
 /** hsl() helpers so every format has a recognisable colour in both themes */

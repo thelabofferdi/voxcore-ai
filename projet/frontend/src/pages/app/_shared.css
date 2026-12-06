@@ -22,7 +22,7 @@
 
 /* ---------------------------------------------------------------- json */
 .json { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--surface-2); }
-.json-h { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 12.5px; font-weight: 650; color: var(--text-2); border-bottom: 1px solid var(--line); background: var(--bg-2); }
+.json-h { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 12.5px; font-weight: 650; color: var(--text-2); background: var(--bg-2); }
 .json-dots { display: inline-flex; gap: 5px; flex: none; }
 .json-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong); }
 .json-dots i:nth-child(1) { background: var(--coral); opacity: 0.75; }

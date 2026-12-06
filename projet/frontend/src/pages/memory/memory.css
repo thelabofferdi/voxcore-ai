@@ -44,8 +44,8 @@
 .mem-book.failed { border-color: var(--danger); }
 .mem-err { color: var(--danger-text); }
 /* ask panel */
-.mem-ask { position: sticky; top: 14px; display: flex; flex-direction: column; padding: 0; gap: 0; }
-.mem-ask h3 { font-size: 16px; display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.mem-ask { position: sticky; top: 14px; display: flex; flex-direction: column; padding: 0; gap: 0; overflow: hidden; }
+.mem-ask h3 { font-size: 16px; display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 18px; background: var(--surface-2); border-radius: var(--r-lg) var(--r-lg) 0 0; }
 .mem-ask > *:not(h3) { margin: 14px 18px 0; }
 .mem-ask > *:last-child { margin-bottom: 18px; }
 .mem-ask form { display: flex; gap: 8px; }
@@ -100,7 +100,7 @@ mark { background: var(--sun-soft); color: inherit; border-radius: 4px; padding:
 .mem-edit-actions { display: flex; gap: 8px; margin-top: 8px; }
 /* facts */
 .mem-factgroup { margin-bottom: 22px; }
-.mem-factgroup h3 { font-size: 16px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+.mem-factgroup h3 { font-size: 16px; margin-bottom: 12px; display: flex; gap: 8px; align-items: center; }
 .mem-factgroup h3 em { font: 600 12px var(--font-body); font-style: normal; background: var(--bg-2); color: var(--text-2); border-radius: 99px; padding: 0 8px; }
 .mem-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px; }
 .mem-factrow { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; text-align: left; font-size: 13.5px; color: var(--text-2); transition: border-color .2s, transform .2s var(--ease); }

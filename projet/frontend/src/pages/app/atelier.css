@@ -32,7 +32,7 @@
 
 /* -------------------------------------------------------------- transcript */
 .at-live { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
-.at-live-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.at-live-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px; background: var(--surface-2); flex-wrap: wrap; }
 .at-live-h h2 { font-size: 17px; }
 .at-live-h p { font-size: 12.5px; color: var(--text-3); margin-top: 3px; }
 .at-stream { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; max-height: 46vh; overflow-y: auto; }
@@ -43,14 +43,14 @@
 .at-meta .src-row { margin-top: 0; }
 .at-lat { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-3); background: var(--bg-2); padding: 3px 8px; border-radius: 999px; }
 
-.at-quick { padding: 14px 20px; border-top: 1px solid var(--line); }
+.at-quick { padding: 14px 20px; background: var(--surface-2); }
 .at-quick-l { font-size: 12px; font-weight: 650; color: var(--text-3); }
 .at-quick-c { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .at-q { padding: 7px 13px; border-radius: 999px; background: var(--surface-2); border: 1px dashed var(--line-strong); color: var(--text-2); font-size: 13px; transition: 0.2s; }
 .at-q:hover:not(:disabled) { border-style: solid; border-color: var(--primary-2); color: var(--primary-text); }
 .at-q:disabled { opacity: 0.5; cursor: not-allowed; }
 
-.at-input { display: flex; gap: 10px; padding: 14px 20px 18px; border-top: 1px solid var(--line); }
+.at-input { display: flex; gap: 10px; padding: 14px 20px 18px; background: var(--surface-2); }
 .at-input input { flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 999px; padding: 11px 16px; }
 .at-input input:focus { outline: none; border-color: var(--primary-2); box-shadow: var(--ring); }
 .at-input input:disabled { background: var(--bg-2); color: var(--text-3); }
@@ -59,7 +59,7 @@
 .at-summary { grid-column: 1 / -1; padding: 22px; display: flex; flex-direction: column; gap: 14px; }
 .at-sum-text { font-size: 15.5px; line-height: 1.6; }
 .at-sum-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0; }
-.at-sum-grid > div { padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
+.at-sum-grid > div { padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); }
 .at-sum-grid dt { font-size: 12px; font-weight: 600; color: var(--text-3); }
 .at-sum-grid dd { margin: 3px 0 0; font-size: 14px; font-weight: 600; }
 .at-sum-acts { display: flex; gap: 10px; flex-wrap: wrap; }

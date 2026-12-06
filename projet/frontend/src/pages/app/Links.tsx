@@ -1,4 +1,11 @@
-import { Check, Copy, Download, ExternalLink, Link2, Mail, Pause, Pencil, Play, Plus, QrCode, Send, Trash2, X } from "lucide-react";
+import { Check, Copy, Download, Pause, Pencil, Play, Plus, Trash2, X } from "lucide-react";
+// Icônes reicon (github.com/dqev/reicon) pour les canaux de partage et le QR.
+import Link2 from "reicon-react/icons/Link";
+import Whatsapp from "reicon-react/icons/Whatsapp";
+import QrCode from "reicon-react/icons/Qr";
+import Mail from "reicon-react/icons/Envelope";
+import ExternalLink from "reicon-react/icons/ArrowUpRight";
+const Send = Whatsapp;
 import QRCode from "qrcode";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -19,7 +26,7 @@ const STATUS: Record<CallLink["status"], { label: string; tone: "ok" | "warn" | 
 };
 const SUGGESTIONS = [
   { label: "Site web", icon: Link2, text: "Bouton « Appeler » de votre page contact." },
-  { label: "Statut WhatsApp", icon: Send, text: "Le lien en légende de votre statut." },
+  { label: "Statut WhatsApp", icon: Whatsapp, text: "Le lien en légende de votre statut." },
   { label: "Carte de visite", icon: QrCode, text: "Le QR code imprimé au dos." },
 ];
 

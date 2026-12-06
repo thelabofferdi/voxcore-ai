@@ -8,6 +8,7 @@ import type { Call, CallLink, Onboarding, Stats } from "../../lib/types";
 import { Badge, PageHead, Segmented, Spinner, useAsync, useToast } from "../../ui";
 import Jako, { orbMood } from "../../ui/Jako";
 import AnimatedCounter from "../../ui/rare/AnimatedCounter";
+import Donut from "../../ui/starc/Donut";
 import { ErrState, hourLabel, hoursRange, isOffHour } from "./_shared";
 import "./dash.css";
 
@@ -309,17 +310,7 @@ export default function Dashboard() {
                   <span>Les motifs apparaîtront après les premiers appels.</span>
                 </div>
               ) : (
-                <ul className="dash-motives-list">
-                  {s!.motives.slice(0, 5).map((m) => (
-                    <li key={m.key}>
-                      <span className="dash-motive-l">{m.label}</span>
-                      <span className="dash-motive-bar">
-                        <i style={{ width: `${Math.max(6, (m.count / s!.motives[0].count) * 100)}%` }} />
-                      </span>
-                      <span className="dash-motive-n">{num(m.count)}</span>
-                    </li>
-                  ))}
-                </ul>
+                <Donut data={s!.motives.slice(0, 6).map((m) => ({ label: m.label, value: m.count }))} centerValue={num(calls)} centerLabel="appels" />
               )}
             </section>
 
