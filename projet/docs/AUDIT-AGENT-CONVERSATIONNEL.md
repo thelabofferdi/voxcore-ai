@@ -484,3 +484,45 @@ modification du code ni de l'instance ; secrets non imprimés. Certains points
 (2.4 injection, 3.1 forge JWT, 3.4 SSRF) sont **démontrés en code** mais non
 exploités contre l'instance ; leur exploitabilité dépend du secret, du proxy de
 confiance, du réseau et de l'accès tenant.
+
+---
+
+## 9. État après correctifs et déploiement (2026-12-06)
+
+**Déployé en production.**
+- Commit `95101e5` (merge) sur `main`, poussé sur GitHub.
+- Image API `127.0.0.1:5000/voxcore-api:auditv2` (digest `64e40f7…`), service Swarm
+  `app-index-neural-hard-drive-qkjq9q` convergé **1/1**, `UpdateStatus=completed`.
+- Front Vercel `https://voxcore-demo.vercel.app` redéployé ; API via Vercel OK.
+- Secret prod : 64 octets (fort). Tests : **71 passed**.
+
+**Corrigé dans ce déploiement.**
+- Streaming : une phrase n'est prononcée qu'après `numbers_grounded` ; sentinel
+  `HORS_PERIMETRE` bloqué ; plus de chiffre halluciné audible.
+- Boucle « non » après demande de coordonnées : traitée (`contact_declined`).
+- `LITIGE` : politique de remboursement ≠ réclamation ; `responsable` n'est un
+  handoff que sur demande explicite.
+- `numbers_grounded` : devise/unité + nombres en lettres.
+- Leads : téléphone contextuel, dates/références exclues, `NAME_WEAK` seulement
+  si l'agent a demandé un nom.
+- `generic_offer` seulement si la couverture initiale est faible.
+- Transfert : le message ne promet plus une mise en relation live.
+- `_extractive` ordre de lecture ; `next_open_slot` saute le week-end.
+- `/ws/call` : contrôle `tenant` + `scope`.
+- Rate-limit login/signup/demo + avertissement secret faible.
+- Webhooks : SSRF (IP privées/localhost/ports), erreurs assainies.
+- `suggestion_draft` : chunks désactivés jusqu'à validation humaine.
+- `patch_chunk` : ré-embedding des vecteurs.
+- `urlfetch` : localhost/.internal/.local bloqués. `min_coverage` doc aligné.
+
+**Reste à faire (non inclus).**
+- Rate-limit/max-turns sur `/ws/call` (auth faite, pas le débit).
+- Énumération d'e-mails au signup (`409`), limite seulement.
+- `X-Forwarded-For` de confiance (rate-limit contournable).
+- Token de session en `localStorage` (XSS) ; RLS PostgreSQL ; migrations Alembic.
+- Sous Mistral, `model_summary`/`model_escalation` mappés sur `model_rag_mistral`
+  → escalade inerte (choisir des ids Mistral dédiés).
+- `numbers_grounded` ne couvre pas « gratuit »/affirmations non chiffrées.
+- `HANDOFF_STRONG` contient encore `\bhumain\b` ; hors-ligne, « êtes-vous
+  humain ? » tombe en `out_of_scope` (en live Mistral : smalltalk).
+- Coût public TTS/STT (rate-limit seulement) ; relais dev `0.0.0.0` sans auth.
