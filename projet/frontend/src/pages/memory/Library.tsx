@@ -1,6 +1,7 @@
 import { AlertTriangle, BookOpen, Brain, CheckCircle2, ChevronRight, EyeOff, FileSearch, Lightbulb, Loader2, Plus, ScanText, Search, Tags } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import DocumentUpload from "reicon-react/icons/DocumentUpload";
 import { api, createSuggestionDraft, getSuggestions } from "../../lib/api";
 import { bytes, num, pl } from "../../lib/format";
 import type { Chunk, Doc, Fact, MemoryOverview, MemorySearch } from "../../lib/types";
@@ -43,10 +44,14 @@ export default function Library() {
 
       {o && <Overview o={o} onFilter={(t) => setTab(t)} onCreated={refresh} />}
 
-      <div className="mem-cta">
-        <button className="btn btn-aura btn-lg" onClick={() => { setImporting((v) => !v); setParams({}, { replace: true }); }}><Plus size={18} /> Ajouter des documents</button>
-        <span>PDF, scans, Word, Excel, pages web… c'est ici que l'agent apprend votre entreprise.</span>
-      </div>
+      <button className="mem-cta" onClick={() => { setImporting((v) => !v); setParams({}, { replace: true }); }}>
+        <span className="mem-cta-ic"><DocumentUpload size={28} /></span>
+        <span className="mem-cta-t">
+          <b>Ajouter des documents</b>
+          <small>PDF, scans, Word, Excel, pages web… c'est ici que l'agent apprend votre entreprise.</small>
+        </span>
+        <ChevronRight size={20} className="mem-cta-go" />
+      </button>
 
       <div className="mem-tabs" role="tablist">
         {([["rayons", "Rayons", BookOpen], ["extraits", "Extraits", FileSearch], ["faits", "Faits", Tags]] as const).map(([k, l, I]) => (

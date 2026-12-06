@@ -1,8 +1,15 @@
 .mem-import { margin-bottom: 22px; }
 /* overview bento */
 .mem-ov { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(240px, 1fr); gap: 16px; margin-bottom: 22px; align-items: start; }
-.mem-cta { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: -6px 0 22px; }
-.mem-cta span { font-size: 13px; color: var(--text-3); }
+/* Grand CTA cliquable façon dropzone, placé dans la zone centrale sous l'aperçu */
+.mem-cta { display: flex; align-items: center; gap: 18px; width: 100%; text-align: left; padding: 20px 24px; margin: -6px 0 22px; border: 2px dashed var(--line-strong); border-radius: var(--r-xl); background: var(--surface); cursor: pointer; transition: border-color .2s, background .2s, transform .2s var(--ease), box-shadow .2s; font: inherit; color: inherit; }
+.mem-cta:hover { border-color: var(--primary-2); background: var(--primary-soft); transform: translateY(-1px); box-shadow: var(--shadow-1); }
+.mem-cta:focus-visible { outline: none; border-color: var(--primary-2); box-shadow: var(--ring); }
+.mem-cta-ic { flex: none; width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--primary), var(--primary-2)); box-shadow: 0 10px 22px -10px var(--primary); }
+.mem-cta-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mem-cta-t b { font: 700 17px var(--font-display); letter-spacing: -0.01em; }
+.mem-cta-t small { font-size: 13px; color: var(--text-3); }
+.mem-cta-go { margin-left: auto; color: var(--text-3); flex: none; }
 .mem-ov-main { display: flex; gap: 22px; align-items: center; padding: 22px 26px; }
 .mem-ov-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .mem-big { display: flex; gap: 8px 28px; flex-wrap: wrap; font-size: 14px; color: var(--text-3); }
