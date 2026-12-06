@@ -14,10 +14,10 @@ export function CommandPalette({ onClose, onToggleTheme }: { onClose: () => void
   const go = (p: string) => () => nav(p);
   const items: Item[] = useMemo(
     () => [
-      { label: "Accueil", hint: "Vue d'ensemble", run: go("/app") },
-      { label: "Prise en main", hint: "Mettre l'agent en ligne en 4 étapes", run: go("/app/demarrage") },
-      { label: "Importer un document", hint: "PDF, images, Word, Excel… — première étape, rien sans documents", run: go("/app/memoire?import=1") },
       { label: "Mémoire de l'agent", hint: "Bibliothèque de documents", run: go("/app/memoire") },
+      { label: "Importer un document", hint: "PDF, images, Word, Excel… — première étape, rien sans documents", run: go("/app/memoire?import=1") },
+      { label: "Stats", hint: "Vue d'ensemble", run: go("/app") },
+      { label: "Prise en main", hint: "Mettre l'agent en ligne en 4 étapes", run: go("/app/demarrage") },
       { label: "Agent vocal", hint: "Nom, ton, accueil, transfert", run: go("/app/agent") },
       { label: "Liens", hint: "Générer et partager", run: go("/app/liens") },
       { label: "Créer un lien d'appel", run: go("/app/liens?new=1") },

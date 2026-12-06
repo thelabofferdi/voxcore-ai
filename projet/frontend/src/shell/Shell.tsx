@@ -1,4 +1,4 @@
-import { AudioWaveform, BookOpen, ChevronsLeft, ChevronsRight, LayoutGrid, Link2, ListChecks, LogOut, Moon, Search, Sun, FlaskConical } from "lucide-react";
+import { AudioWaveform, BarChart3, BookOpen, ChevronsLeft, ChevronsRight, Link2, ListChecks, LogOut, Moon, Search, Sun, FlaskConical } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
@@ -11,14 +11,14 @@ import Jako from "../ui/Jako";
 import { CommandPalette } from "./CommandPalette";
 import "./shell.css";
 
-// UX attendue d'un outil de standard IA : vue d'ensemble d'abord, puis l'activité
-// (appels), la diffusion (liens), la configuration (agent, mémoire), le test en dernier.
+// UX attendue d'un outil de standard IA : la mémoire (documents) d'abord — rien n'est
+// possible sans — puis les stats, l'activité (appels), la diffusion (liens), la config, le test.
 const NAV = [
-  { to: "/app", label: "Accueil", icon: LayoutGrid, end: true },
+  { to: "/app/memoire", label: "Mémoire", icon: BookOpen },
+  { to: "/app", label: "Stats", icon: BarChart3, end: true },
   { to: "/app/appels", label: "Appels", icon: ListChecks },
   { to: "/app/liens", label: "Liens", icon: Link2 },
   { to: "/app/agent", label: "Agent", icon: AudioWaveform },
-  { to: "/app/memoire", label: "Mémoire", icon: BookOpen },
   { to: "/app/atelier", label: "Atelier", icon: FlaskConical },
 ];
 
