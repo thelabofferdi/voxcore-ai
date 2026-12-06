@@ -5,11 +5,17 @@ set), Deepgram, or RodiumAi's OpenAI-compatible audio endpoints.
 No API key (or a failing call) => VoiceError, and the frontend falls back to the browser's
 Web Speech API, so a call is never blocked by the voice provider.
 """
+import asyncio
 import base64
+import logging
+import time
 
 import httpx
 
 from .config import get_settings, voice_backend
+from .llm import is_transient
+
+logger = logging.getLogger("voxcore.voice")
 
 
 class VoiceError(RuntimeError):
@@ -61,18 +67,30 @@ async def _stt_deepgram(s, audio: bytes, content_type: str) -> tuple[str, float 
 
 
 async def stt_full(audio: bytes, filename: str, content_type: str) -> dict:
-    """STT with the provider's confidence score, so the caller can ask for a repeat when unsure."""
+    """STT with the provider's confidence score, so the caller can ask for a repeat when unsure.
+    One retry with backoff on transient errors (timeout/429/5xx)."""
     s = get_settings()
     name, base, key = voice_backend(s)
     if name == "none":
         raise VoiceError("Voix serveur non configurée : aucune clé (Mistral, Deepgram ou RodiumAi).")
-    if name == "mistral":
-        text, conf = await _stt_mistral(base, key, s, audio, filename, content_type)
-    elif name == "deepgram":
-        text, conf = await _stt_deepgram(s, audio, content_type)
-    else:
-        text, conf = await _stt_rodiumai(s, audio, filename, content_type), None
-    return {"text": text, "confidence": conf}
+    last: Exception | None = None
+    for attempt in range(1 + max(0, s.llm_retries)):
+        try:
+            if name == "mistral":
+                text, conf = await _stt_mistral(base, key, s, audio, filename, content_type)
+            elif name == "deepgram":
+                text, conf = await _stt_deepgram(s, audio, content_type)
+            else:
+                text, conf = await _stt_rodiumai(s, audio, filename, content_type), None
+            return {"text": text, "confidence": conf}
+        except (httpx.HTTPError, ValueError, KeyError) as e:
+            last = e
+            if attempt < s.llm_retries and is_transient(e):
+                logger.warning("stt retry %d après %s: %s", attempt + 1, type(e).__name__, e)
+                await asyncio.sleep(s.llm_retry_backoff_s * (attempt + 1))
+                continue
+            break
+    raise VoiceError(f"STT: {type(last).__name__}: {last}") from last
 
 
 async def _stt_rodiumai(s, audio: bytes, filename: str, content_type: str) -> str:
@@ -170,13 +188,26 @@ async def tts(text: str, voice_timbre: str = "") -> bytes:
     key_cache = f"{name}|{model}|{voice_slug}|{text}"
     if key_cache in _tts_cache:
         return _tts_cache[key_cache]
-    if name == "mistral":
-        audio = await _tts_mistral(base, key, s, text, voice_slug)
-    elif name == "deepgram":
-        audio = await _tts_deepgram(s, text)
-    else:
-        audio = await _tts_rodiumai(s, text)
-    if len(_tts_cache) > 200:
-        _tts_cache.clear()
-    _tts_cache[key_cache] = audio
-    return audio
+    last: Exception | None = None
+    for attempt in range(1 + max(0, s.llm_retries)):
+        t0 = time.monotonic()
+        try:
+            if name == "mistral":
+                audio = await _tts_mistral(base, key, s, text, voice_slug)
+            elif name == "deepgram":
+                audio = await _tts_deepgram(s, text)
+            else:
+                audio = await _tts_rodiumai(s, text)
+            logger.info("tts ok provider=%s attempt=%d %.0fms", name, attempt + 1, (time.monotonic() - t0) * 1000)
+            if len(_tts_cache) > 200:
+                _tts_cache.clear()
+            _tts_cache[key_cache] = audio
+            return audio
+        except (httpx.HTTPError, ValueError, KeyError) as e:
+            last = e
+            if attempt < s.llm_retries and is_transient(e):
+                logger.warning("tts retry %d après %s: %s", attempt + 1, type(e).__name__, e)
+                await asyncio.sleep(s.llm_retry_backoff_s * (attempt + 1))
+                continue
+            break
+    raise VoiceError(f"TTS: {type(last).__name__}: {last}") from last

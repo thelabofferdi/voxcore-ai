@@ -1,6 +1,12 @@
 """Thin OpenAI-compatible chat client. Backend resolved by config: Mistral (api.mistral.ai)
-or RodiumAi. No key => disabled => the app runs in offline demo mode."""
+or RodiumAi. No key => disabled => the app runs in offline demo mode.
+
+Transient failures (timeout, 429, 5xx) are retried once with a short backoff
+(settings llm_retries / llm_retry_backoff_s) before raising LLMError."""
+import asyncio
 import json
+import logging
+import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -8,9 +14,20 @@ import httpx
 
 from .config import get_settings, llm_backend
 
+logger = logging.getLogger("voxcore.llm")
+
 
 class LLMError(RuntimeError):
     pass
+
+
+def is_transient(e: Exception) -> bool:
+    """Erreurs transitoires qui valent un retry : timeout, 429, 5xx, reset réseau."""
+    if isinstance(e, httpx.TimeoutException) or isinstance(e, httpx.TransportError):
+        return True
+    if isinstance(e, httpx.HTTPStatusError):
+        return e.response.status_code == 429 or e.response.status_code >= 500
+    return False
 
 
 _offline: ContextVar[bool] = ContextVar("voxcore_llm_offline", default=False)
@@ -52,28 +69,38 @@ class LLM:
             "max_tokens": max_tokens,
             "response_format": {"type": "json_object"},
         }
-        try:
-            async with httpx.AsyncClient(timeout=s.llm_timeout_s) as c:
-                r = await c.post(
-                    base + "/chat/completions",
-                    headers={"Authorization": f"Bearer {key}"},
-                    json=body,
-                )
-                r.raise_for_status()
-            choice = r.json()["choices"][0]
-            content = (choice["message"]["content"] or "").strip()
-            if choice.get("finish_reason") == "length":
-                raise ValueError("réponse tronquée (max_tokens)")
-            if content.startswith("```"):  # some models fence their JSON
-                content = content.strip("`").removeprefix("json").strip()
-            if not content.startswith("{") and "{" in content:
-                content = content[content.index("{") : content.rindex("}") + 1]
-            data = json.loads(content)
-            if not isinstance(data, dict):
-                raise ValueError("JSON non objet")
-            return data
-        except (httpx.HTTPError, KeyError, IndexError, ValueError) as e:
-            raise LLMError(f"{type(e).__name__}: {e}") from e
+        last: Exception | None = None
+        for attempt in range(1 + max(0, s.llm_retries)):
+            t0 = time.monotonic()
+            try:
+                async with httpx.AsyncClient(timeout=s.llm_timeout_s) as c:
+                    r = await c.post(
+                        base + "/chat/completions",
+                        headers={"Authorization": f"Bearer {key}"},
+                        json=body,
+                    )
+                    r.raise_for_status()
+                choice = r.json()["choices"][0]
+                content = (choice["message"]["content"] or "").strip()
+                if choice.get("finish_reason") == "length":
+                    raise ValueError("réponse tronquée (max_tokens)")
+                if content.startswith("```"):  # some models fence their JSON
+                    content = content.strip("`").removeprefix("json").strip()
+                if not content.startswith("{") and "{" in content:
+                    content = content[content.index("{") : content.rindex("}") + 1]
+                data = json.loads(content)
+                if not isinstance(data, dict):
+                    raise ValueError("JSON non objet")
+                logger.info("chat_json ok model=%s attempt=%d %.0fms", body["model"], attempt + 1, (time.monotonic() - t0) * 1000)
+                return data
+            except (httpx.HTTPError, KeyError, IndexError, ValueError) as e:
+                last = e
+                if attempt < s.llm_retries and is_transient(e):
+                    logger.warning("chat_json retry %d après %s: %s", attempt + 1, type(e).__name__, e)
+                    await asyncio.sleep(s.llm_retry_backoff_s * (attempt + 1))
+                    continue
+                break
+        raise LLMError(f"{type(last).__name__}: {last}") from last
 
 
     async def chat_stream(self, model: str, system: str, user: str, max_tokens: int = 700):
@@ -90,30 +117,40 @@ class LLM:
             "max_tokens": max_tokens,
             "stream": True,
         }
-        try:
-            async with httpx.AsyncClient(timeout=s.llm_timeout_s) as c:
-                async with c.stream(
-                    "POST",
-                    base + "/chat/completions",
-                    headers={"Authorization": f"Bearer {key}"},
-                    json=body,
-                ) as r:
-                    r.raise_for_status()
-                    async for line in r.aiter_lines():
-                        if not line.startswith("data: "):
-                            continue
-                        data = line[6:].strip()
-                        if data == "[DONE]":
-                            break
-                        try:
-                            chunk = json.loads(data)
-                        except ValueError:
-                            continue
-                        content = (chunk.get("choices") or [{}])[0].get("delta", {}).get("content")
-                        if content:
-                            yield content
-        except httpx.HTTPError as e:
-            raise LLMError(f"{type(e).__name__}: {e}") from e
+        # Retry uniquement si l'erreur survient avant le premier delta (après, on ne peut pas
+        # rejouer le stream sans répéter le début à l'appelant).
+        for attempt in range(1 + max(0, s.llm_retries)):
+            got_delta = False
+            try:
+                async with httpx.AsyncClient(timeout=s.llm_timeout_s) as c:
+                    async with c.stream(
+                        "POST",
+                        base + "/chat/completions",
+                        headers={"Authorization": f"Bearer {key}"},
+                        json=body,
+                    ) as r:
+                        r.raise_for_status()
+                        async for line in r.aiter_lines():
+                            if not line.startswith("data: "):
+                                continue
+                            data = line[6:].strip()
+                            if data == "[DONE]":
+                                break
+                            try:
+                                chunk = json.loads(data)
+                            except ValueError:
+                                continue
+                            content = (chunk.get("choices") or [{}])[0].get("delta", {}).get("content")
+                            if content:
+                                got_delta = True
+                                yield content
+                return
+            except httpx.HTTPError as e:
+                if attempt < s.llm_retries and not got_delta and is_transient(e):
+                    logger.warning("chat_stream retry %d après %s: %s", attempt + 1, type(e).__name__, e)
+                    await asyncio.sleep(s.llm_retry_backoff_s * (attempt + 1))
+                    continue
+                raise LLMError(f"{type(e).__name__}: {e}") from e
 
 
 llm = LLM()

@@ -4,6 +4,7 @@ stored per chunk in a dedicated table, so existing databases need no migration. 
 only the query vector costs one API call; chunk vectors are read from the database.
 """
 import math
+from collections import OrderedDict
 
 import httpx
 from sqlalchemy import select
@@ -35,37 +36,67 @@ def embed_sync(texts: list[str]) -> list[list[float]]:
     s = get_settings()
     if not enabled():
         raise EmbedError("pas de clé API configurée")
+    from .llm import is_transient
+
     out: list[list[float]] = []
     for i in range(0, len(texts), 32):
         batch = texts[i : i + 32]
-        with httpx.Client(timeout=30.0) as c:
-            r = c.post(
-                _base() + "/embeddings",
-                headers=_headers(),
-                json={"model": embed_model(s), "input": batch},
-            )
-            r.raise_for_status()
-            data = sorted(r.json()["data"], key=lambda e: e["index"])
-        out.extend(e["embedding"] for e in data)
+        last: Exception | None = None
+        for attempt in range(1 + max(0, s.llm_retries)):
+            try:
+                with httpx.Client(timeout=30.0) as c:
+                    r = c.post(
+                        _base() + "/embeddings",
+                        headers=_headers(),
+                        json={"model": embed_model(s), "input": batch},
+                    )
+                    r.raise_for_status()
+                data = sorted(r.json()["data"], key=lambda e: e["index"])
+                out.extend(e["embedding"] for e in data)
+                break
+            except (httpx.HTTPError, ValueError, KeyError) as e:
+                last = e
+                if attempt < s.llm_retries and is_transient(e):
+                    import time
+
+                    time.sleep(s.llm_retry_backoff_s * (attempt + 1))
+                    continue
+                raise EmbedError(f"{type(e).__name__}: {e}") from e
+        else:
+            raise EmbedError(f"{type(last).__name__}: {last}") from last
     return out
 
 
+_query_cache: OrderedDict[str, list[float]] = OrderedDict()  # LRU des embeddings de questions (répétées dans un même appel)
+_QUERY_CACHE_MAX = 128
+
+
 async def embed_query(text: str) -> list[float] | None:
-    """One embedding for a caller question (async path, inside the WebSocket handler). None => BM25 only."""
+    """One embedding for a caller question (async path, inside the WebSocket handler). None => BM25 only.
+    Results are cached (LRU) : the same question asked twice in a call costs zero API calls."""
     s = get_settings()
     if not enabled():
         return None
+    key = " ".join(text.split())[:2000]
+    hit = _query_cache.pop(key, None)
+    if hit is not None:
+        _query_cache[key] = hit
+        return hit
     try:
         async with httpx.AsyncClient(timeout=s.llm_timeout_s) as c:
             r = await c.post(
                 _base() + "/embeddings",
                 headers=_headers(),
-                json={"model": embed_model(s), "input": [text[:2000]]},
+                json={"model": embed_model(s), "input": [key]},
             )
             r.raise_for_status()
-            return r.json()["data"][0]["embedding"]
+            vec = r.json()["data"][0]["embedding"]
     except Exception:
         return None  # retrieval stays BM25-only; never break a call over embeddings
+    _query_cache[key] = vec
+    if len(_query_cache) > _QUERY_CACHE_MAX:
+        _query_cache.popitem(last=False)
+    return vec
 
 
 def index_document_embeddings(doc_id: str) -> int:

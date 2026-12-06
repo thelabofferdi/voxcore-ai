@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     model_summary: str = "anthropic/claude-haiku-5-5"  # deepseek/openai ids need RODI credits; anthropic works on the free tier
     model_escalation: str = ""  # stronger model replayed when retrieval/JSON/guardrail checks fail
     llm_timeout_s: float = 20.0
+    llm_retries: int = 1                 # nb de tentatives supplémentaires sur erreur transitoire (429/5xx/timeout)
+    llm_retry_backoff_s: float = 0.4     # backoff entre deux tentatives
 
     # --- Embeddings + audio (OpenAI-compatible REST on RodiumAi; Mistral uses its own ids).
     # Empty keys => browser Web Speech / BM25 only.
