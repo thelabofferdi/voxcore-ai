@@ -20,23 +20,3 @@
 .src-pop b { font-size: 12.5px; color: var(--text); }
 .src-pop em { font-style: normal; font-size: 12.5px; font-weight: 400; line-height: 1.5; color: var(--text-2); }
 
-/* ---------------------------------------------------------------- json */
-.json { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; background: var(--surface-2); }
-.json-h { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 12.5px; font-weight: 650; color: var(--text-2); background: var(--bg-2); }
-.json-dots { display: inline-flex; gap: 5px; flex: none; }
-.json-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong); }
-.json-dots i:nth-child(1) { background: var(--coral); opacity: 0.75; }
-.json-dots i:nth-child(2) { background: var(--sun); opacity: 0.75; }
-.json-dots i:nth-child(3) { background: var(--aqua); opacity: 0.75; }
-.json-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.json-copy { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text-2); border-radius: 8px; padding: 4px 9px; font-size: 11.5px; font-weight: 600; transition: 0.2s; flex: none; }
-.json-copy:hover { border-color: var(--primary-2); color: var(--primary-text); }
-.json-body { margin: 0; padding: 14px; font-size: 12.5px; line-height: 1.6; overflow-x: auto; color: var(--text-2); }
-.j-k { color: var(--primary-text); }
-.j-s { color: var(--aqua-text); }
-.j-n { color: var(--sun-text); }
-.j-b { color: var(--info-text); }
-.j-nul { color: var(--text-3); font-style: italic; }
-.j-p { color: var(--text-3); }
-[data-theme="dark"] .j-s { color: #6ff0d3; }
-[data-theme="dark"] .j-n { color: #ffcb75; }

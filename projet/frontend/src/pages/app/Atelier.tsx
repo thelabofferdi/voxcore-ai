@@ -14,7 +14,7 @@ import Citations from "../../ui/starc/Citations";
 import ThinkingShimmer from "../../ui/starc/ThinkingShimmer";
 
 const ORB_MOOD: Record<string, JakoMood> = { speaking: "speaking", thinking: "thinking", listening: "listening", idle: "idle", off: "sleeping" };
-import { ErrState, FlagChip, JsonView, copyText } from "./_shared";
+import { ErrState, FlagChip, copyText } from "./_shared";
 import "./atelier.css";
 
 const QUICK = ["Quel est le tarif d'une campagne vidéo ?", "Vous faites de la photo produit ?", "Je veux parler à quelqu'un", "Vous êtes ouverts le samedi ?"];
@@ -275,8 +275,6 @@ export default function Atelier() {
                 <dd>{dur(call.summary.duration_s)}</dd>
               </div>
             </dl>
-
-            <JsonView data={call.summary.summary} label="Données structurées" />
 
             <div className="at-sum-acts">
               <Link className="btn btn-soft" to={`/app/appels?open=${call.summary.id}`}>

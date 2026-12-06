@@ -2,8 +2,7 @@
  * Small pieces shared by the five in-app pages (dashboard, agent, links, studio, journal):
  * error state, source chips, guard-rail flags, JSON viewer. Page CSS lives in _shared.css.
  */
-import { Check, Copy, FileText, RotateCcw, ShieldAlert } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { FileText, RotateCcw, ShieldAlert } from "lucide-react";
 import type { Source } from "../../lib/types";
 import "./_shared.css";
 
@@ -60,69 +59,6 @@ export function SourceChips({ sources }: { sources?: Source[] }) {
           </span>
         </span>
       ))}
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ JSON view */
-const pad = (n: number) => "  ".repeat(n);
-function token(v: unknown, indent: number, key?: string): ReactNode {
-  const k = key === undefined ? null : <span className="j-k">"{key}"</span>;
-  const sep = key === undefined ? null : <span className="j-p">: </span>;
-  if (v === null || v === undefined) return <>{k}{sep}<span className="j-nul">null</span></>;
-  if (typeof v === "string") return <>{k}{sep}<span className="j-s">"{v}"</span></>;
-  if (typeof v === "number") return <>{k}{sep}<span className="j-n">{v}</span></>;
-  if (typeof v === "boolean") return <>{k}{sep}<span className="j-b">{String(v)}</span></>;
-  const entries: [string, unknown][] = Array.isArray(v) ? v.map((x, i) => [String(i), x]) : Object.entries(v as Record<string, unknown>);
-  const open = Array.isArray(v) ? "[" : "{";
-  const close = Array.isArray(v) ? "]" : "}";
-  if (!entries.length) return <>{k}{sep}<span className="j-p">{open}{close}</span></>;
-  return (
-    <>
-      {k}
-      {sep}
-      <span className="j-p">{open}</span>
-      {"\n"}
-      {entries.map(([ek, ev], i) => (
-        <span key={ek}>
-          {pad(indent + 1)}
-          {token(ev, indent + 1, Array.isArray(v) ? undefined : ek)}
-          {i < entries.length - 1 ? <span className="j-p">,</span> : null}
-          {"\n"}
-        </span>
-      ))}
-      {pad(indent)}
-      <span className="j-p">{close}</span>
-    </>
-  );
-}
-
-/** Structured view of a call summary: window chrome (dots + label + copy), syntax colours (mono type). */
-export function JsonView({ data, label }: { data: unknown; label?: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="json">
-      <div className="json-h">
-        <span className="json-dots" aria-hidden>
-          <i />
-          <i />
-          <i />
-        </span>
-        <span className="json-t">{label ?? "Données"}</span>
-        <button
-          type="button"
-          className="json-copy"
-          onClick={async () => {
-            if (await copyText(JSON.stringify(data, null, 2))) {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1600);
-            }
-          }}
-        >
-          {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copié" : "Copier"}
-        </button>
-      </div>
-      <pre className="json-body">{token(data, 0)}</pre>
     </div>
   );
 }

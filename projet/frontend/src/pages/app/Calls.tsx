@@ -6,7 +6,7 @@ import { csv, dayLabel, downloadIcs, dur, fullDate, gcalUrl, hhmm, MOTIVES, num,
 import type { Call, CallLink } from "../../lib/types";
 import { Badge, Empty, PageHead, Spinner, useAsync, useToast } from "../../ui";
 import Jako from "../../ui/Jako";
-import { ErrState, FlagChip, JsonView, SourceChips, copyText } from "./_shared";
+import { ErrState, FlagChip, SourceChips, copyText } from "./_shared";
 import "./calls.css";
 
 const PILLS = [
@@ -381,8 +381,6 @@ export default function Calls() {
                       </ul>
                     </div>
                   )}
-
-                  <JsonView data={detail.summary} label="Résumé structuré (JSON)" />
 
                   <div className="jr-transcript">
                     <h3>Transcription</h3>
