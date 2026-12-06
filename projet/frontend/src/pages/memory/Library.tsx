@@ -38,11 +38,15 @@ export default function Library() {
         kicker="Mémoire"
         title="Ce que votre agent sait"
         sub="Une bibliothèque vivante : chaque document est lu, découpé, indexé, puis rangé dans la mémoire de l'agent. Rien d'autre n'y entre."
-        actions={<button className="btn btn-aura" onClick={() => { setImporting((v) => !v); setParams({}, { replace: true }); }}><Plus size={16} /> Ajouter des documents</button>}
       />
       {importing && <div className="mem-import"><UploadZone onChange={refresh} /></div>}
 
       {o && <Overview o={o} onFilter={(t) => setTab(t)} onCreated={refresh} />}
+
+      <div className="mem-cta">
+        <button className="btn btn-aura btn-lg" onClick={() => { setImporting((v) => !v); setParams({}, { replace: true }); }}><Plus size={18} /> Ajouter des documents</button>
+        <span>PDF, scans, Word, Excel, pages web… c'est ici que l'agent apprend votre entreprise.</span>
+      </div>
 
       <div className="mem-tabs" role="tablist">
         {([["rayons", "Rayons", BookOpen], ["extraits", "Extraits", FileSearch], ["faits", "Faits", Tags]] as const).map(([k, l, I]) => (
