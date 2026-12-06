@@ -47,7 +47,7 @@ export default function PublicCall() {
     if (subsRef.current) subsRef.current.scrollTop = subsRef.current.scrollHeight;
   }, [call.msgs, call.interim, call.thinking]);
 
-  const { phase, msgs, agent, secs, mic, voiceOn, interim, err, handoff, result, orb, speechSupported, start, hangUp, sendText, toggleMic, setVoiceOn } = call;
+  const { phase, msgs, agent, secs, mic, voiceOn, interim, err, handoff, result, orb, speechSupported, start, hangUp, sendText, toggleMic, setVoiceOn, sens, setSens } = call;
 
   const unavailable = info && !info.available;
   const role = useMemo(() => ROLE[info?.tone ?? "accueil"] ?? "Conseiller", [info?.tone]);
@@ -214,6 +214,21 @@ export default function PublicCall() {
                         {mic ? <Mic size={21} /> : <MicOff size={21} />}
                       </button>
                       <span>{mic ? "Micro actif" : "Micro coupé"}</span>
+                    </div>
+                  )}
+                  {speechSupported && (
+                    <div className="pc-lbl">
+                      <select
+                        className="pc-sens"
+                        value={sens}
+                        onChange={(e) => setSens(e.target.value as "calme" | "normal" | "actif")}
+                        aria-label="Sensibilité d'écoute"
+                      >
+                        <option value="calme">Calme</option>
+                        <option value="normal">Normal</option>
+                        <option value="actif">Actif</option>
+                      </select>
+                      <span>Écoute</span>
                     </div>
                   )}
                   <div className="pc-lbl">

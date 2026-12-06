@@ -59,9 +59,9 @@ export function playRingback(): Promise<void> {
 
 // Seuils d'écoute selon la sensibilité choisie (le mode "calme" filtre les bruits ambiants).
 const SENS = {
-  calme: { voicedRms: 0.045, minVoiceMs: 700, silenceMs: 1000 },
-  normal: { voicedRms: 0.03, minVoiceMs: 450, silenceMs: 800 },
-  actif: { voicedRms: 0.02, minVoiceMs: 250, silenceMs: 600 },
+  calme: { voicedRms: 0.028, minVoiceMs: 400, silenceMs: 1000 },
+  normal: { voicedRms: 0.016, minVoiceMs: 200, silenceMs: 800 },
+  actif: { voicedRms: 0.01, minVoiceMs: 120, silenceMs: 600 },
 } as const;
 
 export function useCall(opts: { mode: "studio"; token: string } | { mode: "public"; slug: string; ring?: boolean }) {
@@ -210,6 +210,10 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
                 if (r.confidence !== null && r.confidence < 0.55) {
                   if (r.text) setInterim(`« ${r.text} » — je n'ai pas bien saisi, pouvez-vous répéter ?`);
                   else setInterim("Je n'ai pas bien saisi — pouvez-vous répéter ?");
+                  return;
+                }
+                if (!r.text.trim()) {
+                  setInterim("Je ne vous ai pas bien entendu — rapprochez-vous du micro ou parlez plus fort.");
                   return;
                 }
                 if (r.text) userSays(r.text);
