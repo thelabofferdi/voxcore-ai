@@ -69,3 +69,37 @@
   .at-panel { position: static; max-height: none; overflow: visible; }
   .at-stream { max-height: none; }
 }
+
+/* --- v2: better space split, status zone, livelier transcript --- */
+.at-cols { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); align-items: stretch; }
+.at-live { min-height: calc(100vh - 230px); }
+.at-stream { flex: 1; max-height: none; min-height: 380px; }
+
+/* status zone (provider + voice + latency) */
+.at-sys { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
+.at-sys-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--aqua); box-shadow: 0 0 0 3px var(--aqua-soft); flex: none; animation: pulse-dot 2.2s infinite; }
+.at-sys.off .at-sys-dot { background: var(--text-3); box-shadow: none; animation: none; }
+@keyframes pulse-dot { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+.at-sys-t { flex: 1; min-width: 0; line-height: 1.3; }
+.at-sys-t b { font-size: 13px; display: block; }
+.at-sys-t small { font-size: 11.5px; color: var(--text-3); }
+.at-sys-lat { font-family: var(--font-mono); font-size: 11.5px; background: var(--bg-2); border: 1px solid var(--line); padding: 3px 8px; border-radius: 999px; color: var(--text-2); flex: none; }
+
+/* transcript: role labels, message entrance, richer empty state */
+.msg { animation: msg-in .28s var(--ease); display: flex; flex-direction: column; gap: 4px; }
+@keyframes msg-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+.msg-role { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); padding: 0 6px; }
+.msg.agent .msg-role { color: var(--primary-text); }
+.msg.agent .bubble { background: var(--primary-soft); border: 1px solid transparent; }
+.msg.caller { align-items: flex-end; }
+.msg.caller .bubble { background: var(--surface-2); }
+.at-blank { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 34px 10px; color: var(--text-3); }
+.at-blank .jk { width: 120px; height: auto; }
+.at-blank-t { font-size: 15px; font-weight: 600; color: var(--text-2); }
+.at-blank ol { text-align: left; margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; }
+.at-blank li { margin-bottom: 4px; }
+
+@media (max-width: 1080px) {
+  .at-live { min-height: 0; }
+  .at-stream { min-height: 300px; }
+}

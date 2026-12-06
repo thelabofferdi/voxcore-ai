@@ -1,4 +1,4 @@
-import { ArrowRight, Cpu, Handshake, Mic, MicOff, PhoneCall, PhoneOff, Sparkles, Volume2, VolumeX } from "lucide-react";
+import { ArrowRight, Handshake, Mic, MicOff, PhoneCall, PhoneOff, Sparkles, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
@@ -59,13 +59,6 @@ export default function Atelier() {
             )}
           </>
         }
-        actions={
-          sys.data && (
-            <Badge tone={sys.data.ai_mode === "demo" ? "neutral" : "ok"} dot={false}>
-              <Cpu size={13} /> {sys.data.ai_mode === "demo" ? "Hors-ligne" : sys.data.ai_mode === "mistral" ? "Mistral" : "RodiumAi"}
-            </Badge>
-          )
-        }
       />
       {sys.error && !sys.data && <ErrState msg={sys.error} what="l'état du moteur" onRetry={() => sys.reload()} />}
 
@@ -97,6 +90,22 @@ export default function Atelier() {
               </button>
             )}
           </div>
+
+          {sys.data && (
+            <div className={`at-sys ${sys.data.ai_mode === "demo" ? "off" : ""}`}>
+              <span className="at-sys-dot" aria-hidden />
+              <div className="at-sys-t">
+                <b>Moteur {sys.data.ai_mode === "demo" ? "hors-ligne" : sys.data.ai_mode === "mistral" ? "Mistral" : "RodiumAi"}</b>
+                <small>
+                  Voix {sys.data.voice?.provider === "none" || !sys.data.voice ? "navigateur" : sys.data.voice.provider === "mistral" ? "Voxtral" : sys.data.voice.provider} · STT {sys.data.voice?.stt ? "actif" : "off"} · TTS {sys.data.voice?.tts ? "actif" : "off"}
+                </small>
+              </div>
+              {(() => {
+                const last = [...call.msgs].reverse().find((m) => m.role === "agent" && m.latency);
+                return last ? <span className="at-sys-lat" title="Latence de la dernière réponse">{last.latency} ms</span> : null;
+              })()}
+            </div>
+          )}
 
           <div className="at-toggles">
             <button className={`at-toggle ${call.mic ? "on" : ""}`} onClick={call.toggleMic} disabled={!call.speechSupported} aria-pressed={call.mic} title={call.speechSupported ? "Activer ou couper le micro" : "Micro indisponible dans ce navigateur"}>
@@ -156,16 +165,18 @@ export default function Atelier() {
           <div className="at-stream" aria-live="polite">
             {call.msgs.length === 0 && !call.thinking && (
               <div className="at-blank">
-                <p>Aucun échange pour l'instant.</p>
+                <Jako mood="listening" size={120} />
+                <p className="at-blank-t">L'atelier est prêt — aucun échange pour l'instant.</p>
                 <ol>
                   <li>Démarrez l'appel à gauche.</li>
-                  <li>Posez une question : les trois cas de recette sont prêts ci-dessous.</li>
-                  <li>Vérifiez la source sous chaque réponse de l'agent.</li>
+                  <li>Posez une question : les questions de recette sont prêtes ci-dessous.</li>
+                  <li>Sous chaque réponse de l'agent, retrouvez la source citée et la latence.</li>
                 </ol>
               </div>
             )}
             {call.msgs.map((m) => (
               <div key={m.id} className={`msg ${m.role}`}>
+                <span className="msg-role">{m.role === "agent" ? "Jako · agent" : "Client"}</span>
                 <div className="bubble">{m.text}</div>
                 {m.role === "agent" && (m.sources?.length || m.flag || m.interrupted || (m.mode && m.mode !== "offline" && m.latency)) && (
                   <div className="at-meta">
