@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { prefetchAppPages } from "../lib/prefetch";
 import type { Onboarding } from "../lib/types";
 import { useTheme } from "../lib/theme";
 import { Logo } from "../ui";
@@ -32,6 +33,12 @@ export default function Shell() {
   useEffect(() => {
     api<Onboarding>("/onboarding").then(setOb).catch(() => {});
   }, [loc.pathname]);
+  // Précharge les chunks des pages juste après l'entrée dans l'app : les onglets
+  // s'ouvrent ensuite sans aucun chargement (vrai SPA, pas de rechargement).
+  useEffect(() => {
+    const t = setTimeout(prefetchAppPages, 600);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
