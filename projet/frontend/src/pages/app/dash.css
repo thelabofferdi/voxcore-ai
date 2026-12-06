@@ -145,3 +145,16 @@
   .dash-day-tip { display: none; }
 }
 .dash-overdue { color: var(--danger, #d33); font-weight: 650; }
+
+/* --- contrast pass: KPI subtexts, chart axes, empty bars --- */
+.dash-kpi-s { color: var(--text-2); }
+.dash-kpi-s b { color: var(--text); }
+.dash-kpi-base { color: var(--text-2); }
+.dash-hero-facts { color: var(--text-2); }
+.dash-tile-h p { color: var(--text-2); }
+.dash-legend { color: var(--text-2); }
+.dash-hours-x { color: var(--text-2); }
+.dash-hour.zero .dash-hour-bar { background: #c9bda2; }
+.dash-hour-bar { background: var(--primary); }
+.dash-hour.off .dash-hour-bar { background: var(--sun); }
+.dash-none { color: var(--text-2); background: var(--surface-2); }
