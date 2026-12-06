@@ -1,5 +1,6 @@
 import { CalendarClock, Check, Copy, Download, Filter, Moon, Search, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api";
 import { csv, dayLabel, downloadIcs, dur, fullDate, gcalUrl, hhmm, MOTIVES, num, OUTCOMES } from "../../lib/format";
@@ -279,7 +280,8 @@ export default function Calls() {
       )}
 
       {/* ------------------------------------------------------------- drawer */}
-      {openId && (
+      {/* Portail vers document.body : la sidebar (.rail) dépasserait sinon le drawer/scrim (contexte d'empilement de .stage). */}
+      {openId && createPortal(
         <>
           <div className="scrim" onClick={closeDrawer} />
           <aside className="drawer jr-drawer" role="dialog" aria-modal="true" aria-label="Détail de l'appel">
@@ -439,7 +441,8 @@ export default function Calls() {
               </>
             ) : null}
           </aside>
-        </>
+        </>,
+        document.body,
       )}
     </>
   );

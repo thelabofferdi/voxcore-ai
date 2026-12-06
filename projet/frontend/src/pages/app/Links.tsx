@@ -8,6 +8,7 @@ import ExternalLink from "reicon-react/icons/ArrowUpRight";
 const Send = Whatsapp;
 import QRCode from "qrcode";
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { api, linkUrl } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
@@ -372,7 +373,8 @@ function CreateModal({ preset, onClose, onCreated }: { preset: string; onClose: 
     }
   }
 
-  return (
+  // Portail vers document.body : la sidebar (.rail) dépasserait sinon la modale (contexte d'empilement de .stage).
+  return createPortal(
     <>
       <div className="scrim" onClick={onClose} />
       <div className="lk-modal" role="dialog" aria-modal="true" aria-label="Créer un lien d'appel">
@@ -416,6 +418,7 @@ function CreateModal({ preset, onClose, onCreated }: { preset: string; onClose: 
           </footer>
         </form>
       </div>
-    </>
+    </>,
+    document.body,
   );
 }

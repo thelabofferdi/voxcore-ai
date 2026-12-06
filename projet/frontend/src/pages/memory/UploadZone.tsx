@@ -1,5 +1,6 @@
 import { ArrowRight, Check, ClipboardType, Eye, Globe, Loader2, Plus, UploadCloud, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import type { Doc, DocDetail, SystemInfo } from "../../lib/types";
@@ -147,14 +148,17 @@ export default function UploadZone({ onChange, compact, autoCinema = true }: { o
         </div>
       )}
 
-      {cinema && (
+      {/* Portail vers document.body : sinon la sidebar (.rail, z-index 5) peint par-dessus
+          la modale car celle-ci reste dans le contexte d'empilement de .stage (z-index 1). */}
+      {cinema && createPortal(
         <>
           <div className="scrim" onClick={() => setCinema(null)} />
           <div className="uz-modal" role="dialog" aria-label="Traitement du document">
             <div className="uz-modal-h"><b>Ce qui s'est passé, étape par étape</b><button className="icon-btn" onClick={() => setCinema(null)} aria-label="Fermer"><X size={18} /></button></div>
             <Cinema docId={cinema} autoplay />
           </div>
-        </>
+        </>,
+        document.body,
       )}
     </div>
   );
