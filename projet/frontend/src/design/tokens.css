@@ -5,14 +5,14 @@
   --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --bg: #ffffff;
-  --bg-2: #f5f3ee;
+  --bg-2: #f4f4f7;
   --surface: #ffffff;
-  --surface-2: #f7f4ec;
+  --surface-2: #f6f6f9;
   /* liquid glass : couche translucide épaisse, flou marqué, reflet interne haut */
   --glass: rgba(255, 255, 255, 0.8);
   --glass-strong: rgba(255, 255, 255, 0.92);
-  --line: #eae2cf;
-  --line-strong: #d9cdb2;
+  --line: #e9e9f0;
+  --line-strong: #d8d8e4;
   --text: #221d33;
   --text-2: #4f4863;
   --text-3: #6b6380;
@@ -48,8 +48,8 @@
   --r-md: 14px;
   --r-lg: 20px;
   --r-xl: 28px;
-  --shadow-1: 0 1px 2px rgba(52, 38, 12, 0.06), 0 8px 22px -10px rgba(52, 38, 12, 0.14);
-  --shadow-2: 0 2px 6px rgba(52, 38, 12, 0.07), 0 30px 60px -24px rgba(76, 46, 224, 0.3);
+  --shadow-1: 0 1px 2px rgba(23, 20, 43, 0.05), 0 8px 22px -10px rgba(23, 20, 43, 0.12);
+  --shadow-2: 0 2px 6px rgba(23, 20, 43, 0.06), 0 30px 60px -24px rgba(76, 46, 224, 0.28);
   --ring: 0 0 0 3px rgba(91, 61, 245, 0.26);
   --logo-ink: #171c2b;
   --logo-accent: #5b3df5;
