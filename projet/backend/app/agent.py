@@ -94,6 +94,7 @@ class Turn:
     mode: str = "offline"
     confidence: float = 0.0
     end: bool = False
+    reasoning: str | None = None  # COT interne (jamais prononcé, juste tracé dans le journal)
 
 
 def default_greeting(agent: str, company: str, now: datetime | None = None) -> str:
@@ -123,6 +124,9 @@ class CallSession:
         self.pending: str | None = None  # lead_offer | contact | more
         self.last_query = ""
         self._clarified = False
+        # Fil de conversation : état structuré et persistant de l'appel, injecté dans chaque
+        # prompt LLM pour que l'agent ne perde jamais le sujet en cours d'un tour à l'autre.
+        self.thread: dict = {"sujet": "", "abordes": [], "ouvert": []}
         self.urgent = False
         self.lead_offered = False
         self.off_hours = is_off_hours(self.started_at, tenant["open_hour"], tenant["close_hour"])
@@ -186,11 +190,122 @@ class CallSession:
         low = fold(text).strip()
         res = await self._route(text, low, on_delta)
         res.latency_ms = int((time.perf_counter() - t0) * 1000)
+        self._update_thread(text, res)
         self._log(
             "agent", res.text, sources=res.sources, flag=res.flag, action=res.action, latency_ms=res.latency_ms, mode=res.mode,
-            confidence=round(res.confidence, 2),
+            confidence=round(res.confidence, 2), **({"reasoning": res.reasoning} if res.reasoning else {}),
         )
         return res
+
+    # ---- fil de conversation (mémoire de travail persistante)
+    def _thread_line(self) -> str:
+        t = self.thread
+        parts = []
+        if t.get("sujet"):
+            parts.append(f"sujet en cours : {t['sujet']}")
+        abordes = t.get("abordes") or []
+        if abordes:
+            parts.append("déjà abordé : " + " ; ".join(abordes[-4:]))
+        ouvert = t.get("ouvert") or []
+        if ouvert:
+            parts.append("en attente : " + " ; ".join(ouvert[-3:]))
+        lead_bits = []
+        if self.lead.get("name"):
+            lead_bits.append(f"nom = {self.lead['name']}")
+        if self.lead.get("phone"):
+            lead_bits.append("téléphone noté")
+        if self.lead.get("email"):
+            lead_bits.append("e-mail noté")
+        if self.lead.get("budget"):
+            lead_bits.append(f"budget = {self.lead['budget']}")
+        if lead_bits:
+            parts.append("coordonnées : " + ", ".join(lead_bits))
+        return " | ".join(parts) if parts else "début d'appel"
+
+    def _update_thread(self, query: str, res: Turn) -> None:
+        """Mise à jour heuristique du fil après chaque tour (le LLM peut aussi l'enrichir)."""
+        t = self.thread
+        abordes = t.setdefault("abordes", [])
+        ouvert = t.setdefault("ouvert", [])
+        llm_set = getattr(self, "_thread_from_llm", False)
+        self._thread_from_llm = False
+        if res.action == "answer":
+            m = self.motives[-1] if self.motives else "renseignement"
+            label = {
+                "demande_devis": "devis / tarif",
+                "horaires": "horaires d'ouverture",
+                "delais": "délais",
+                "renseignement": "renseignement",
+            }.get(m, m)
+            if not llm_set:
+                t["sujet"] = label
+            if label not in abordes:
+                abordes.append(label)
+            del abordes[:-6]
+            ouvert[:] = [o for o in ouvert if o != query[:120]]
+        elif res.action == "out_of_scope":
+            t["sujet"] = "demande hors périmètre"
+            if query and query[:120] not in ouvert:
+                ouvert.append(query[:120])
+                del ouvert[:-4]
+        elif res.action in ("ask_contact", "contact_saved"):
+            t["sujet"] = "prise de coordonnées"
+        elif res.action == "handoff":
+            t["sujet"] = "transfert vers un conseiller"
+
+    def _apply_fil(self, fil) -> None:
+        """Applique l'état de fil renvoyé par le LLM (COT), en restant défensif sur les types."""
+        if not isinstance(fil, dict):
+            return
+        sujet = fil.get("sujet")
+        if isinstance(sujet, str) and sujet.strip():
+            self.thread["sujet"] = sujet.strip()[:120]
+            self._thread_from_llm = True  # le LLM a posé le sujet pendant ce tour : ne pas l'écraser
+        abordes = fil.get("abordes")
+        if isinstance(abordes, list):
+            cur = self.thread.setdefault("abordes", [])
+            for a in abordes:
+                if isinstance(a, str) and a.strip() and a.strip() not in cur:
+                    cur.append(a.strip()[:80])
+            del cur[:-6]
+        ouvert = fil.get("ouvert")
+        if isinstance(ouvert, list):
+            cur = self.thread.setdefault("ouvert", [])
+            for o in ouvert:
+                if isinstance(o, str) and o.strip() and o.strip() not in cur:
+                    cur.append(o.strip()[:120])
+            del cur[:-4]
+
+    async def _cot_clarify(self, query: str) -> str:
+        """COT interne : une question ambiguë (« et ça ? », « combien ? ») est d'abord réécrite
+        en question explicite à partir du fil de conversation, AVANT la recherche documentaire —
+        c'est ce qui évite de perdre le sujet d'un tour à l'autre. Retourne la question d'origine
+        si le LLM est indisponible ou si la question est déjà explicite."""
+        if not llm.enabled:
+            return query
+        low = fold(query)
+        ambiguous = bool(VAGUE_RE.search(low) or COREF_RE.match(low) or len(query.split()) <= 3)
+        if not ambiguous:
+            return query
+        history = "\n".join(f"{'Client' if e['role'] == 'caller' else self.cfg['agent_name']}: {e['text']}" for e in self.transcript[-6:])
+        try:
+            d = await llm.chat_json(
+                get_settings().model_rag,
+                "Tu es l'analyste interne d'un agent vocal téléphonique (chaîne de raisonnement cachée). "
+                "On te donne le FIL de la conversation et la dernière phrase du client. Réécris cette phrase en une "
+                "question explicite et autonome : résous les pronoms (il / elle / ça / ce produit) et précise le sujet "
+                "dont il est question grâce à l'historique. Ne réponds JAMAIS au client. "
+                'Réponds en JSON strict : {"question_explicite": string, "sujet": string}.',
+                f"FIL: {self._thread_line()}\nHISTORIQUE:\n{history}\n\nPHRASE DU CLIENT: {query}",
+                max_tokens=120,
+            )
+        except LLMError:
+            return query
+        self._apply_fil({"sujet": d.get("sujet")})
+        q = d.get("question_explicite")
+        if isinstance(q, str) and q.strip() and fold(q.strip()) != low:
+            return q.strip()
+        return query
 
     @staticmethod
     def _classify_regex(text: str, low: str) -> str:
@@ -331,6 +446,11 @@ class CallSession:
     # ---- RAG answer
     async def _answer(self, query: str, more: bool = False, on_delta=None) -> Turn:
         s = get_settings()
+        # COT : clarifie d'abord la question dans le contexte du fil (résout « et ça ? » etc.)
+        if llm.enabled:
+            clarified = await self._cot_clarify(query)
+            if clarified != query:
+                query = clarified
         terms = tokens(query)
         full_query = query
         low_q = fold(query)
@@ -387,19 +507,21 @@ class CallSession:
         text, mode, flag = None, "offline", None
         if llm.enabled and on_delta is not None:
             # Realtime path: stream the LLM answer, the caller hears each sentence as it is generated.
-            text, used, mode, flag = await self._llm_answer_stream(full_query, hits, on_delta)
+            text, used, mode, flag, reasoning = await self._llm_answer_stream(full_query, hits, on_delta)
             if mode == "out_of_scope":
                 return self._out_of_scope(ret, full_query)  # HORS_PERIMETRE from the stream: refuse properly, don't extract
             if text is None:
-                text, used, mode, flag = await self._llm_answer(full_query, hits)
+                text, used, mode, flag, reasoning = await self._llm_answer(full_query, hits)
                 if text is None and mode == "out_of_scope":
                     return self._out_of_scope(ret, full_query)
         elif llm.enabled:
-            text, used, mode, flag = await self._llm_answer(full_query, hits)
+            text, used, mode, flag, reasoning = await self._llm_answer(full_query, hits)
             if text is None and mode == "out_of_scope":
                 return self._out_of_scope(ret, full_query)
             if used:
                 sources = [self._src(h) for h in hits if h.chunk_id in used] or sources
+        else:
+            reasoning = None
         if text is None:
             text, used_ids = self._extractive(full_query, hits, more=more)
             sources = [self._src(h) for h in hits if h.chunk_id in used_ids]
@@ -423,7 +545,7 @@ class CallSession:
         elif not more and tone == "sav" and not self.lead_offered:
             self.lead_offered, self.pending = True, "lead_offer"
             text += " " + TONE_CLOSERS["sav"]
-        return Turn(text, "answer", sources=sources, flag=flag, mode=mode, confidence=ret.confidence)
+        return Turn(text, "answer", sources=sources, flag=flag, mode=mode, confidence=ret.confidence, reasoning=reasoning)
 
     def _out_of_scope(self, ret: Retrieval, query: str = "") -> Turn:
         self.out_of_scope += 1
@@ -490,24 +612,25 @@ class CallSession:
         out = [o if o[-1] in ".!?" else o + "." for o in out]
         return " ".join(dict.fromkeys(out)), used
 
-    async def _llm_answer_stream(self, query: str, hits, on_delta) -> tuple[str | None, set[str], str, str | None]:
+    async def _llm_answer_stream(self, query: str, hits, on_delta) -> tuple[str | None, set[str], str, str | None, str | None]:
         """Streaming variant: plain-text contract (fast to speak), same guardrails at the end.
-        The model must answer HORS_PERIMETRE verbatim when the excerpts don't contain the answer."""
+        The model must answer HORS_PERIMETRE verbatim when the excerpts don't contain the answer.
+        Le COT a lieu en amont (voir _cot_clarify) : ici on ne streame que la réponse parlée."""
         s = get_settings()
         agent, company = self.cfg["agent_name"], self.cfg["company_display"]
         system = (
             f"Tu es {agent}, agent vocal téléphonique de {company}. Ton : {self.cfg.get('tone', 'accueil')}. "
             "Tu parles au téléphone comme un humain, pas comme un robot : 1 à 3 phrases courtes, naturelles, en français, "
             "sans liste ni markdown, sans copier-coller des extraits, texte simple (pas de JSON). "
-            "Ne commence JAMAIS par Bonjour/Bonsoir si la conversation a déjà commencé (regarde l'HISTORIQUE). "
-            "Ne répète pas une information que tu as déjà dite dans l'historique. "
-            "Réponds à la DERNIERE question du client en tenant compte de tout l'HISTORIQUE (qui a demandé quoi, quel sujet en cours). "
+            "Ne commence JAMAIS par Bonjour/Bonsoir si la conversation a déjà commencé (regarde le FIL et l'HISTORIQUE). "
+            "Ne répète JAMAIS une information déjà dite (voir FIL : 'déjà abordé') — poursuis le fil au lieu de le redire. "
+            "Réponds à la DERNIERE question du client en t'appuyant sur le FIL (sujet en cours, coordonnées connues) et l'HISTORIQUE. "
             "RÈGLES ABSOLUES : réponds uniquement avec les EXTRAITS fournis. N'invente jamais un tarif, un délai, un chiffre. "
             "Si les extraits ne contiennent pas la réponse, réponds exactement : HORS_PERIMETRE."
         )
         ctx = "\n".join(f"[{h.chunk_id}] ({h.filename}, p.{h.page}) {h.text[:900]}" for h in hits)
         history = "\n".join(f"{'Client' if e['role']=='caller' else agent}: {e['text']}" for e in self.transcript[-7:-1])
-        user = f"EXTRAITS:\n{ctx}\n\nHISTORIQUE:\n{history}\n\nQUESTION DU CLIENT: {query}"
+        user = f"FIL DE CONVERSATION: {self._thread_line()}\n\nEXTRAITS:\n{ctx}\n\nHISTORIQUE:\n{history}\n\nQUESTION DU CLIENT: {query}"
         buf = ""
         try:
             async for delta in llm.chat_stream(s.model_rag, system, user, max_tokens=400):
@@ -520,30 +643,35 @@ class CallSession:
                     except Exception:
                         pass
         except LLMError:
-            return None, set(), "extractive_fallback", "repli_extractif"
+            return None, set(), "extractive_fallback", "repli_extractif", None
         text = buf.strip()
         if not text:
-            return None, set(), "extractive_fallback", "repli_extractif"
+            return None, set(), "extractive_fallback", "repli_extractif", None
         if "HORS_PERIMETRE" in text.upper():  # anywhere in the stream, not only at the start
-            return None, set(), "out_of_scope", None
+            return None, set(), "out_of_scope", None, None
         if not numbers_grounded(text, [h.text for h in hits]):
-            return None, set(), "extractive_fallback", "repli_extractif"
-        return text, {h.chunk_id for h in hits}, "llm_stream", None
+            return None, set(), "extractive_fallback", "repli_extractif", None
+        return text, {h.chunk_id for h in hits}, "llm_stream", None, None
 
-    async def _llm_answer(self, query: str, hits) -> tuple[str | None, set[str], str, str | None]:
+    async def _llm_answer(self, query: str, hits) -> tuple[str | None, set[str], str, str | None, str | None]:
         s = get_settings()
         agent, company = self.cfg["agent_name"], self.cfg["company_display"]
         system = (
             f"Tu es {agent}, agent vocal téléphonique de {company}. Ton : {self.cfg.get('tone', 'accueil')}. "
             "Tu parles au téléphone comme un humain : 1 à 3 phrases courtes, naturelles, en français, sans liste ni markdown, "
             "sans copier-coller les extraits, et sans salutation si la conversation a déjà commencé. Ne termine jamais par une question : le système ajoute lui-même la relance. "
+            "Avant de répondre, raisonne en interne (champ 'raisonnement') : 1) que demande exactement le client, 2) quel est le sujet en cours (FIL), "
+            "3) quels extraits y répondent, 4) ce qu'il ne faut PAS répéter car déjà dit. Ce raisonnement reste caché, seul 'answer' est prononcé. "
+            "Ne répète JAMAIS une information du FIL marquée 'déjà abordé'. "
             "RÈGLES ABSOLUES : réponds uniquement avec les EXTRAITS fournis. N'invente jamais un tarif, un délai, une offre, "
             "un chiffre. Si les extraits ne contiennent pas la réponse, mets out_of_scope à true. "
-            'Réponds en JSON strict : {"answer": string, "used": [ids des extraits utilisés], "out_of_scope": boolean}.'
+            'Réponds en JSON strict : {"answer": string, "used": [ids des extraits utilisés], "out_of_scope": boolean, '
+            '"raisonnement": string (ta chaîne de réflexion interne, 2-3 phrases max), '
+            '"fil": {"sujet": string, "abordes": [string], "ouvert": [string]} (état du fil mis à jour après ce tour)}.'
         )
         ctx = "\n".join(f"[{h.chunk_id}] ({h.filename}, p.{h.page}) {h.text[:900]}" for h in hits)  # cap excerpt size: less tokens, faster first reply
         history = "\n".join(f"{'Client' if e['role']=='caller' else agent}: {e['text']}" for e in self.transcript[-7:-1])
-        user = f"EXTRAITS:\n{ctx}\n\nHISTORIQUE:\n{history}\n\nQUESTION DU CLIENT: {query}"
+        user = f"FIL DE CONVERSATION: {self._thread_line()}\n\nEXTRAITS:\n{ctx}\n\nHISTORIQUE:\n{history}\n\nQUESTION DU CLIENT: {query}"
         ids = {h.chunk_id for h in hits}
         models = [(s.model_rag, "llm")] + ([(s.model_escalation, "llm_escalated")] if s.model_escalation else [])
         for model, mode in models:
@@ -555,10 +683,12 @@ class CallSession:
             if d.get("out_of_scope") is True and mode == "llm" and len(models) > 1:
                 continue
             if d.get("out_of_scope") is True:
-                return None, set(), "out_of_scope", None
+                return None, set(), "out_of_scope", None, None
             if not isinstance(ans, str) or not ans.strip() or not isinstance(used, list) or not set(used) <= ids:
                 continue
             if not numbers_grounded(ans, [h.text for h in hits]):
                 continue
-            return ans, set(used), mode, None
-        return None, set(), "extractive_fallback", "repli_extractif"
+            self._apply_fil(d.get("fil"))
+            reasoning = d.get("raisonnement")
+            return ans, set(used), mode, None, (reasoning.strip()[:400] if isinstance(reasoning, str) and reasoning.strip() else None)
+        return None, set(), "extractive_fallback", "repli_extractif", None

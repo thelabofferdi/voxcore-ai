@@ -30,7 +30,7 @@ export type MemorySearch = {
 };
 
 export type Source = { chunk_id: string; document: string; page: number; heading: string; excerpt: string; score: number };
-export type Turn = { role: "agent" | "caller"; text: string; t: number; ts: string; sources?: Source[]; flag?: string | null; action?: string; latency_ms?: number; mode?: string; interrupted?: boolean; kind?: string };
+export type Turn = { role: "agent" | "caller"; text: string; t: number; ts: string; sources?: Source[]; flag?: string | null; action?: string; latency_ms?: number; mode?: string; interrupted?: boolean; kind?: string; reasoning?: string };
 export type Summary = {
   appelant: string | null; telephone: string | null; email: string | null; motif: string; service: string | null; service_label?: string | null; urgence: string;
   budget_evoque: number | null; action: string; source: string | null; resume: string; questions_sans_reponse: string[]; hors_horaires: boolean; resume_source?: string;

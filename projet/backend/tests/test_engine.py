@@ -141,3 +141,64 @@ def test_lead_capture_variants():
     run(s.turn("Bonjour je m'appelle Koffi Agbo et mon email est koffi@agence.bj, appelez-moi au +229 97 12 34 56. Mon budget est de 300 000 FCFA, c'est urgent"))
     assert s.lead == {"name": "Koffi Agbo", "phone": "+22997123456", "email": "koffi@agence.bj", "budget": 300000}
     assert s.urgent
+
+
+def test_thread_state_is_maintained_across_turns():
+    s = CallSession(CFG, build_index(), TEN)
+    run(s.turn("Quels sont vos horaires ?"))
+    assert s.thread["sujet"] == "horaires d'ouverture"
+    assert "horaires d'ouverture" in s.thread["abordes"]
+    run(s.turn("Et quels sont vos délais de livraison ?"))
+    assert s.thread["sujet"] == "délais"
+    assert "délais" in s.thread["abordes"] and "horaires d'ouverture" in s.thread["abordes"]
+
+
+def test_thread_records_out_of_scope_as_open_item():
+    s = CallSession(CFG, build_index(), TEN)
+    t = run(s.turn("Quel est le cours du dollar ?"))
+    assert t.action == "out_of_scope"
+    assert any("cours du dollar" in o for o in s.thread["ouvert"])
+
+
+def test_cot_clarify_resolves_coreference_and_logs_reasoning(monkeypatch):
+    monkeypatch.setenv("VOXCORE_RODIUM_API_KEY", "k")
+    get_settings.cache_clear()
+    seen = []
+
+    async def fake_json(self, model, system, user, max_tokens=500):
+        if "question_explicite" in system:
+            seen.append("cot")
+            return {"question_explicite": "Combien coûte la création d'un logo ?", "sujet": "tarif logo"}
+        seen.append("answer")
+        return {
+            "answer": "La création d'un logo est à 200 000 FCFA.",
+            "used": [],
+            "out_of_scope": False,
+            "raisonnement": "Le client demande le tarif du logo, sujet déjà amorcé.",
+            "fil": {"sujet": "tarif logo", "abordes": ["tarif logo"], "ouvert": []},
+        }
+
+    monkeypatch.setattr(llm_mod.LLM, "chat_json", fake_json)
+    s = CallSession(CFG, build_index(), TEN)
+    run(s.turn("Parlez-moi de vos services de design"))
+    t = run(s.turn("Et ça ?"))  # ambigu : le COT doit le réécrire en question explicite
+    assert seen == ["answer", "cot", "answer"]  # 1er tour : réponse ; 2e tour : COT puis réponse
+    assert "200 000" in t.text, t.text
+    assert s.thread["sujet"] == "tarif logo"
+    assert any(e.get("reasoning") == "Le client demande le tarif du logo, sujet déjà amorcé." for e in s.transcript)
+    get_settings.cache_clear()
+
+
+def test_cot_falls_back_silently_when_llm_down(monkeypatch):
+    monkeypatch.setenv("VOXCORE_RODIUM_API_KEY", "k")
+    get_settings.cache_clear()
+
+    async def boom(self, *a, **k):
+        raise llm_mod.LLMError("down")
+
+    monkeypatch.setattr(llm_mod.LLM, "chat_json", boom)
+    s = CallSession(CFG, build_index(), TEN)
+    run(s.turn("Quels sont vos horaires ?"))
+    t = run(s.turn("Et les délais ?"))  # le COT plante -> repli extractif normal, pas de crash
+    assert t.action in ("answer", "out_of_scope")
+    get_settings.cache_clear()
