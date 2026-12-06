@@ -59,3 +59,4 @@
   .ag-float { display: flex; position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 60; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 999px; background: var(--text); color: var(--text-inv); box-shadow: var(--shadow-2); font-size: 13px; font-weight: 600; animation: rise 0.25s var(--ease); }
   .ag-float .btn { flex: none; }
 }
+.ag-side.card-glass, .ag-side.card { position: sticky; top: 16px; }

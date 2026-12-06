@@ -103,3 +103,4 @@
   .at-live { min-height: 0; }
   .at-stream { min-height: 300px; }
 }
+.at-panel.card-glass { position: sticky; top: 16px; }

@@ -75,3 +75,6 @@
 
 .rail-jako { display: flex; justify-content: center; padding: 8px 0 4px; opacity: .95; }
 .rail-jako .jk { width: 86px; height: auto; }
+
+/* .card-glass sets position:relative for its gradient border — restore sticky where a glass card must stay pinned */
+.rail.card-glass { position: sticky; top: 12px; }
