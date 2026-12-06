@@ -84,32 +84,33 @@ export default function Atelier() {
       <div className="at-cols">
         {/* ------------------------------------------------------- call panel */}
         <section className="card-glass at-panel">
-          <div className="at-orb">
-            <Jako mood={ORB_MOOD[call.orb] ?? "idle"} size={152} />
-          </div>
-          <div className="at-status" aria-live="polite">
-            <AgentStatus phase={phase} />
-            <span className={`at-status-t ${live ? "on" : ""}`}>{status}</span>
-            <small>
-              {call.phase === "idle" && "L'agent décroche et dit son message d'accueil."}
-              {live && (call.mic ? "Micro actif : parlez normalement." : "Micro coupé : écrivez votre question à droite.")}
-              {call.phase === "ended" && "Le résumé et la transcription sont enregistrés dans le journal."}
-            </small>
+          <div className="at-top">
+            <div className="at-orb">
+              <Jako mood={ORB_MOOD[call.orb] ?? "idle"} size={92} />
+            </div>
+            <div className="at-status" aria-live="polite">
+              <AgentStatus phase={phase} />
+              <span className={`at-status-t ${live ? "on" : ""}`}>{status}</span>
+              <small>
+                {call.phase === "idle" && "L'agent décroche et dit son message d'accueil."}
+                {live && (call.mic ? "Micro actif : parlez normalement." : "Micro coupé : écrivez votre question ci-dessous.")}
+                {call.phase === "ended" && "Le résumé et la transcription sont enregistrés dans le journal."}
+              </small>
+            </div>
+            <div className="at-controls">
+              {call.phase === "idle" || call.phase === "ended" ? (
+                <button className="btn btn-aura" onClick={() => call.start({ callerName: "Test atelier" })}>
+                  <PhoneCall size={17} /> Démarrer l'appel
+                </button>
+              ) : (
+                <button className="btn btn-danger" onClick={call.hangUp}>
+                  <PhoneOff size={17} /> Raccrocher
+                </button>
+              )}
+            </div>
           </div>
 
           {call.err && <div className="form-err at-err" role="alert">{call.err}</div>}
-
-          <div className="at-controls">
-            {call.phase === "idle" || call.phase === "ended" ? (
-              <button className="btn btn-aura btn-lg" onClick={() => call.start({ callerName: "Test atelier" })}>
-                <PhoneCall size={18} /> Démarrer l'appel
-              </button>
-            ) : (
-              <button className="btn btn-danger btn-lg" onClick={call.hangUp}>
-                <PhoneOff size={18} /> Raccrocher
-              </button>
-            )}
-          </div>
 
           {sys.data && (
             <div className={`at-sys ${sys.data.ai_mode === "demo" ? "off" : ""}`}>

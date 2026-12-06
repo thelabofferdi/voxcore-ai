@@ -147,6 +147,19 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
     send({ type: "user", text: clean });
   }, [send]);
 
+  // Barge-in : l'utilisateur reprend la parole pendant que l'agent parle -> on coupe
+  // la voix (serveur OU navigateur), on marque le message interrompu, on notifie le serveur.
+  const interruptAgent = useCallback(() => {
+    if (!speakingRef.current || !bargeRef.current || phaseRef.current !== "live") return;
+    window.speechSynthesis?.cancel();
+    if (srvAudio.current) { srvAudio.current.pause(); srvAudio.current = null; }
+    speakingRef.current = false; setSpeaking(false);
+    setMsgs((m) => m.map((x, i) => (i === m.length - 1 && x.role === "agent" ? { ...x, interrupted: true } : x)));
+    send({ type: "barge_in" });
+  }, [send]);
+  const interruptRef = useRef(interruptAgent);
+  interruptRef.current = interruptAgent;
+
   const startRec = useCallback(() => {
     if (!micRef.current) return;
     // Server voice (Deepgram/RodiumAi STT) preferred when available: MediaRecorder -> /v1/listen.
@@ -204,7 +217,7 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
               an.fftSize = 512;
               ctx.createMediaStreamSource(s).connect(an);
               const buf = new Float32Array(an.fftSize);
-              let voiced = false, lastVoice = 0, segStart = performance.now();
+              let voiced = false, lastVoice = 0, segStart = performance.now(), bargeSince = 0;
               vadRef.current = window.setInterval(() => {
                 an.getFloatTimeDomainData(buf);
                 let sum = 0;
@@ -212,8 +225,13 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
                 const rms = Math.sqrt(sum / buf.length);
                 const now = performance.now();
                 if (rms > 0.02) { voiced = true; lastVoice = now; }
+                // Barge-in : voix forte et soutenue (>250 ms) pendant que l'agent parle -> on l'interrompt
+                if (speakingRef.current && bargeRef.current && rms > 0.05) {
+                  if (!bargeSince) bargeSince = now;
+                  if (now - bargeSince > 250) { bargeSince = 0; interruptRef.current?.(); }
+                } else bargeSince = 0;
                 const mr = mrRef.current;
-                if (mr && mr.state !== "inactive" && ((voiced && now - lastVoice > 1000) || now - segStart > 6000)) {
+                if (mr && mr.state !== "inactive" && ((voiced && now - lastVoice > 800) || now - segStart > 6000)) {
                   segStart = now; voiced = false;
                   try { mr.stop(); } catch { /* noop */ }
                 }
@@ -231,11 +249,7 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
     const r = new SR();
     r.lang = "fr-FR"; r.interimResults = true; r.continuous = false;
     r.onspeechstart = () => {
-      if (speakingRef.current && bargeRef.current) {
-        window.speechSynthesis.cancel(); speakingRef.current = false; setSpeaking(false);
-        setMsgs((m) => m.map((x, i) => (i === m.length - 1 && x.role === "agent" ? { ...x, interrupted: true } : x)));
-        send({ type: "barge_in" });
-      }
+      interruptRef.current?.();
     };
     r.onresult = (e: any) => {
       let fin = "", tmp = "";
@@ -398,6 +412,7 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
         if (SR || capsRef.current?.stt) { setMic(true); micRef.current = true; if (!voiceRef.current) startRec(); }
       } else if (m.type === "agent_delta") {
         // Realtime: the LLM answer streams in — show it live and speak each sentence as it completes.
+        setThinking(false); // dès le premier morceau, on passe de « réflexion » à réponse en direct
         streamBuf.current += m.text;
         const was = streaming.current;
         streaming.current = true;
@@ -456,7 +471,7 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
     if (mic) { setMic(false); micRef.current = false; stopRec(); }
     else { setMic(true); micRef.current = true; if (!speakingRef.current || bargeRef.current) startRec(); }
   };
-  const sendText = (t: string) => { window.speechSynthesis?.cancel(); speakingRef.current = false; setSpeaking(false); userSays(t); };
+  const sendText = (t: string) => { window.speechSynthesis?.cancel(); if (srvAudio.current) { srvAudio.current.pause(); srvAudio.current = null; } speakingRef.current = false; setSpeaking(false); userSays(t); };
   const muteVoice = (on: boolean) => { setVoiceOn(on); if (!on) { window.speechSynthesis?.cancel(); setSpeaking(false); speakingRef.current = false; } };
 
   const orb = speaking ? "speaking" : thinking ? "thinking" : phase === "live" ? (mic ? "listening" : "idle") : phase === "ringing" || phase === "connecting" ? "thinking" : "off";
