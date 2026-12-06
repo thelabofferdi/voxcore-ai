@@ -34,7 +34,7 @@ Appelant (aucun compte)                Entreprise (compte)
 | **Index construit à chaque appel** depuis les extraits du tenant | Simple et correct pour des corpus de PME (dizaines de pages) ; à remplacer par un index persistant (tsvector) au-delà de quelques milliers d'extraits |
 
 ## Variables d'environnement
-`VOXCORE_DATABASE_URL`, `VOXCORE_SECRET_KEY`, `VOXCORE_RODIUM_API_KEY` / `_API_BASE`, `VOXCORE_MODEL_RAG|VOICE|SUMMARY|ESCALATION`, `VOXCORE_MIN_COVERAGE` (0,6 par défaut), `VOXCORE_MAX_UPLOAD_MB`.
+`VOXCORE_DATABASE_URL`, `VOXCORE_SECRET_KEY`, `VOXCORE_RODIUM_API_KEY` / `_API_BASE`, `VOXCORE_MODEL_RAG|VOICE|SUMMARY|ESCALATION`, `VOXCORE_MIN_COVERAGE` (0,45 par défaut), `VOXCORE_MAX_UPLOAD_MB`.
 
 ## Dette technique connue
 1. RLS PostgreSQL par tenant (défense en profondeur) — non faite.

@@ -247,6 +247,9 @@ def patch_chunk(chunk_id: str, body: ChunkPatch, a: Auth = Depends(auth_dep), db
             db.add(Fact(tenant_id=a.tenant_id, document_id=c.document_id, chunk_id=c.id, kind=f.kind, value=f.value[:200], raw=f.raw[:200], label=f.label[:400], page=c.page))
     db.commit()
     invalidate_cached_index(a.tenant_id)
+    if body.text is not None:
+        from . import embeddings
+        embeddings.index_document_embeddings(c.document_id)  # best effort: keep hybrid vectors in sync
     d = db.get(Document, c.document_id)
     return _chunk_out(c, d.filename if d else "")
 
@@ -361,4 +364,11 @@ def suggestion_draft(body: SuggestionDraftIn, a: Auth = Depends(auth_dep), db: S
         "Réponse à compléter, puis à valider : tant que ce document n'est pas relu, l'agent ne s'en servira pas.\n\n"
     )
     doc = queue_document(db, a.tenant_id, title[:250] + ".txt", text.encode("utf-8"), inline=True)
+    # A draft must NOT enter the agent's knowledge until a human validates it: disable its
+    # chunks and tag it. (Keeping status "indexed" avoids a migration; retrieval filters enabled.)
+    for c in db.scalars(select(Chunk).where(Chunk.document_id == doc.id, Chunk.tenant_id == a.tenant_id)).all():
+        c.enabled = False
+    doc.tags = list(doc.tags or []) + ["brouillon"]
+    db.commit()
+    invalidate_cached_index(a.tenant_id)
     return {"document": _doc_out(doc)}
