@@ -106,6 +106,8 @@ _OFFER_WORDS_RE = re.compile(r"propose|proposez|offre|offrons|service|prestation
 _ABOUT_US_RE = re.compile(r"\b(vous|votre|vos|l.?agence|l.?entreprise|la societe|la boite|vous meme)\b", re.I)
 
 REPEAT_RE = re.compile(r"^(hein|quoi|pardon|repete|repite|répète|repetez|répétez|vous pouvez repeter|j'ai pas compris|j ai pas compris|pouvez vous repeter|comment)\s*[.?!]?$", re.I)
+# L'agent représente l'entreprise : jamais de « vous proposez / vos services » adressé au client.
+WRONG_PERSON_RE = re.compile(r"\bvous (proposez|propose|proposons|faites|fait|vendez|vende|offrez)\b|\bvos (services?|offres?|prestations?|tarifs?|produits?|domaines?)\b", re.I)
 VAGUE_RE = re.compile(r"\b(il|elle|ca|cela|ceci|ce produit|c'est|combien|ça|ça coute|livrez|livraison la|où|quand)\b", re.I)
 # Turns that clearly continue the previous subject: conjunctions and demonstrative/possessive pronouns.
 COREF_RE = re.compile(r"^(et|mais|alors|donc|du coup|en plus|aussi|sinon|leurs?|ceux|elles?|ces|ça|cela|de quoi|combien)\b", re.I)
@@ -677,6 +679,9 @@ class CallSession:
             f"Tu es {agent}, agent vocal téléphonique de {company}. Ton : {self.cfg.get('tone', 'accueil')}. "
             "Tu parles au téléphone comme un humain, pas comme un robot : 1 à 3 phrases courtes, naturelles, en français, "
             "sans liste ni markdown, sans copier-coller des extraits, texte simple (pas de JSON). "
+            f"Tu REPRÉSENTES {company} : parle à la première personne du pluriel — « nous proposons », « nos tarifs », « notre équipe », "
+            "« chez nous » — et vouvoie l'appelant (« vous »). Ne dis JAMAIS « vous proposez », « vos services », « vous avez évoqué » "
+            "en parlant de l'entreprise : c'est NOUS qui proposons, pas le client. "
             "Ne commence JAMAIS par Bonjour/Bonsoir si la conversation a déjà commencé (regarde le FIL et l'HISTORIQUE). "
             "Ne répète JAMAIS une information déjà dite (voir FIL : 'déjà abordé') — poursuis le fil au lieu de le redire. "
             "Réponds à la DERNIERE question du client en t'appuyant sur le FIL (sujet en cours, coordonnées connues) et l'HISTORIQUE. "
@@ -696,7 +701,7 @@ class CallSession:
             nonlocal emitted
             if not seg.strip():
                 return True
-            if "HORS_PERIMETRE" in seg.upper() or not numbers_grounded(seg, excerpts):
+            if "HORS_PERIMETRE" in seg.upper() or WRONG_PERSON_RE.search(seg) or not numbers_grounded(seg, excerpts):
                 return False
             emitted += seg
             if on_delta:
@@ -736,6 +741,8 @@ class CallSession:
             return None, set(), "extractive_fallback", "repli_extractif", None
         if "HORS_PERIMETRE" in text.upper():
             return None, set(), "out_of_scope", None, None
+        if WRONG_PERSON_RE.search(text):
+            return None, set(), "extractive_fallback", "repli_extractif", None
         if not numbers_grounded(text, excerpts):
             return None, set(), "extractive_fallback", "repli_extractif", None
         return text, {h.chunk_id for h in hits}, "llm_stream", None, None
@@ -747,6 +754,8 @@ class CallSession:
             f"Tu es {agent}, agent vocal téléphonique de {company}. Ton : {self.cfg.get('tone', 'accueil')}. "
             "Tu parles au téléphone comme un humain : 1 à 3 phrases courtes, naturelles, en français, sans liste ni markdown, "
             "sans copier-coller les extraits, et sans salutation si la conversation a déjà commencé. Ne termine jamais par une question : le système ajoute lui-même la relance. "
+            f"Tu REPRÉSENTES {company} : première personne du pluriel uniquement (« nous proposons », « nos tarifs », « chez nous »), "
+            "et vouvoiement de l'appelant (« vous »). Ne dis JAMAIS « vous proposez », « vos services » en parlant de l'entreprise : c'est nous, pas le client. "
             "Avant de répondre, raisonne en interne (champ 'raisonnement') : 1) que demande exactement le client, 2) quel est le sujet en cours (FIL), "
             "3) quels extraits y répondent, 4) ce qu'il ne faut PAS répéter car déjà dit. Ce raisonnement reste caché, seul 'answer' est prononcé. "
             "Ne répète JAMAIS une information du FIL marquée 'déjà abordé'. "
@@ -772,6 +781,8 @@ class CallSession:
             if d.get("out_of_scope") is True:
                 return None, set(), "out_of_scope", None, None
             if not isinstance(ans, str) or not ans.strip() or not isinstance(used, list) or not set(used) <= ids:
+                continue
+            if WRONG_PERSON_RE.search(ans):  # « vous proposez… » : mauvaise personne, on rejette
                 continue
             if not numbers_grounded(ans, [h.text for h in hits]):
                 continue

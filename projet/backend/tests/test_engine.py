@@ -202,3 +202,25 @@ def test_cot_falls_back_silently_when_llm_down(monkeypatch):
     t = run(s.turn("Et les délais ?"))  # le COT plante -> repli extractif normal, pas de crash
     assert t.action in ("answer", "out_of_scope")
     get_settings.cache_clear()
+
+
+def test_wrong_person_regex():
+    from app.agent import WRONG_PERSON_RE
+    assert WRONG_PERSON_RE.search("Vous proposez trois grands domaines.")
+    assert WRONG_PERSON_RE.search("Vos services sont nombreux.")
+    assert WRONG_PERSON_RE.search("Vous faites de la vidéo ? Non, nous non plus.")  # "vous faites" -> rejeté
+    assert not WRONG_PERSON_RE.search("Nous proposons trois domaines. Vos coordonnées ?")
+
+
+def test_llm_wrong_person_answer_is_rejected(monkeypatch):
+    monkeypatch.setenv("VOXCORE_RODIUM_API_KEY", "k")
+    get_settings.cache_clear()
+
+    async def fake(self, model, system, user, max_tokens=500):
+        assert "nous proposons" in system  # le prompt impose la 1re personne du pluriel
+        return {"answer": "Vous proposez trois grands domaines : identité visuelle, web.", "used": [], "out_of_scope": False}
+
+    monkeypatch.setattr(llm_mod.LLM, "chat_json", fake)
+    t = run(CallSession(CFG, build_index(), TEN).turn("Quels sont vos services ?"))
+    assert "Vous proposez" not in t.text and "vous proposez" not in t.text, t.text
+    get_settings.cache_clear()
