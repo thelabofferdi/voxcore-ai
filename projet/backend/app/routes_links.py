@@ -184,11 +184,14 @@ async def public_voice_stt(slug: str, request: Request, file: UploadFile = File(
 async def public_voice_tts(slug: str, body: PublicTtsIn, request: Request):
     ip = _client_ip(request)
     with SessionLocal() as db:
-        _link, _tenant = _resolve_active(db, slug)
+        link, tenant = _resolve_active(db, slug)
+        from .db import AgentConfig
+        cfg = db.get(AgentConfig, tenant.id)
+        timbre = getattr(cfg, "voice", "") if cfg else ""
     if not _rate_ok(ip, limit=20, window=600):
         raise HTTPException(429, "Trop de requêtes vocales depuis cette adresse.")
     try:
-        audio = await voice.tts(body.text)
+        audio = await voice.tts(body.text, timbre)
     except voice.VoiceError as e:
         raise HTTPException(503, str(e))
     except Exception as e:

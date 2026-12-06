@@ -264,16 +264,17 @@ async def voice_stt(a: Auth = Depends(auth_dep), file: UploadFile = File(...)):
 
 class TtsIn(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
+    voice: str = Field(default="", max_length=60)  # timbre choisi sur la page Agent
 
 
 @app.post("/api/voice/tts")
 async def voice_tts(body: TtsIn, a: Auth = Depends(auth_dep)):
     try:
-        audio = await voice.tts(body.text)
+        audio = await voice.tts(body.text, body.voice)
     except voice.VoiceError as e:
         raise HTTPException(503, str(e))
     except Exception as e:
-        raise HTTPException(502, f"TTS RodiumAi indisponible : {type(e).__name__}")
+        raise HTTPException(502, f"TTS indisponible : {type(e).__name__}")
     return Response(content=audio, media_type="audio/mpeg")
 
 

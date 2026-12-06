@@ -60,7 +60,7 @@ export function playRingback(): Promise<void> {
 export function useCall(opts: { mode: "studio"; token: string } | { mode: "public"; slug: string; ring?: boolean }) {
   const [phase, setPhase] = useState<CallPhase>("idle");
   const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [agent, setAgent] = useState<Pick<Agent, "agent_name" | "rate"> | null>(null);
+  const [agent, setAgent] = useState<Pick<Agent, "agent_name" | "rate" | "voice"> | null>(null);
   const [secs, setSecs] = useState(0);
   const [mic, setMic] = useState(false);
   const [voiceOn, setVoiceOn] = useState(true);
@@ -92,6 +92,7 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
   const bargeRef = useRef(false);
   const voiceRef = useRef(true);
   const rateRef = useRef("naturel");
+  const timbreRef = useRef("");
   const phaseRef = useRef<CallPhase>("idle");
   const endAfterSpeech = useRef(false);
   const id = useRef(0);
@@ -259,12 +260,13 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
     if (!next) { ttsBusy.current = false; done?.(); return; }
     if (ttsBusy.current) return;
     ttsBusy.current = true;
-    ttsBlob(next, publicSlug()).then((blob) => {
+    ttsBlob(next, publicSlug(), timbreRef.current).then((blob) => {
       ttsBusy.current = false;
       if (!blob || !voiceRef.current) { if (!blob) speakFallback(next, () => playTtsQueue(done)); else playTtsQueue(done); return; }
       try {
         srvAudio.current?.pause();
         const a = new Audio(URL.createObjectURL(blob));
+        a.playbackRate = RATE[rateRef.current] ?? 1;
         srvAudio.current = a;
         speakingRef.current = true; setSpeaking(true); if (!bargeRef.current) stopRec();
         const fin = () => {
@@ -290,11 +292,12 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
     if (!voiceRef.current) { then?.(); return; }
     // Server voice (RodiumAi TTS) preferred when available; browser Web Speech as fallback.
     if (capsRef.current?.tts) {
-      ttsBlob(t, publicSlug()).then((blob) => {
+      ttsBlob(t, publicSlug(), timbreRef.current).then((blob) => {
         if (!blob || !voiceRef.current) { if (!blob) speakFallback(t, then); else then?.(); return; }
         try {
           srvAudio.current?.pause();
           const a = new Audio(URL.createObjectURL(blob));
+          a.playbackRate = RATE[rateRef.current] ?? 1;
           srvAudio.current = a;
           speakingRef.current = true; setSpeaking(true); if (!bargeRef.current) stopRec();
           const done = () => {
@@ -342,11 +345,11 @@ export function useCall(opts: { mode: "studio"; token: string } | { mode: "publi
     try {
       if (cur.mode === "studio") {
         const a = await api<Agent>("/agent");
-        setAgent({ agent_name: a.agent_name, rate: a.rate }); rateRef.current = a.rate;
+        setAgent({ agent_name: a.agent_name, rate: a.rate, voice: a.voice }); rateRef.current = a.rate; timbreRef.current = a.voice || "";
       } else {
         const info = await api<{ agent_name: string; available: boolean; reason: string | null }>(`/public/call/${cur.slug}`, { auth: false });
         if (!info.available) { setErr(info.reason || "Ce lien n'est pas disponible."); return; }
-        setAgent({ agent_name: info.agent_name, rate: "naturel" });
+        setAgent({ agent_name: info.agent_name, rate: "naturel", voice: (info as { voice?: string }).voice || "" }); timbreRef.current = (info as { voice?: string }).voice || "";
       }
     } catch (e) { setErr((e as Error).message); return; }
     if (cur.mode === "public" && cur.ring !== false) {

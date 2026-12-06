@@ -94,13 +94,22 @@ async def stt(audio: bytes, filename: str, content_type: str) -> str:
     return d["text"]
 
 
-async def _tts_mistral(base: str, key: str, s, text: str) -> bytes:
+# Tenant "timbre" choices mapped to Voxtral FR voices (only fr_marie_* slugs are accepted by the API).
+VOXTRAL_TIMBRE = {"chaleureuse": "fr_marie_neutral", "dynamique": "fr_marie_excited", "neutre": "fr_marie_curious"}
+
+
+def mistral_voice(timbre: str = "") -> str:
+    s = get_settings()
+    return VOXTRAL_TIMBRE.get(timbre, s.tts_voice_mistral)
+
+
+async def _tts_mistral(base: str, key: str, s, text: str, voice: str = "") -> bytes:
     """Voxtral TTS returns JSON {"audio_data": <base64 mp3>}."""
     async with httpx.AsyncClient(timeout=60.0) as c:
         r = await c.post(
             base + "/audio/speech",
             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-            json={"model": s.model_tts_mistral, "input": text, "voice": s.tts_voice_mistral},
+            json={"model": s.model_tts_mistral, "input": text, "voice": voice or s.tts_voice_mistral},
         )
         r.raise_for_status()
     return base64.b64decode(r.json()["audio_data"])
@@ -148,7 +157,7 @@ def speakify(text: str) -> str:
     return out
 
 
-async def tts(text: str) -> bytes:
+async def tts(text: str, voice_timbre: str = "") -> bytes:
     s = get_settings()
     name, base, key = voice_backend(s)
     if name == "none":
@@ -157,11 +166,12 @@ async def tts(text: str) -> bytes:
     if not text:
         raise VoiceError("Texte vide.")
     model = {"mistral": s.model_tts_mistral, "deepgram": s.model_tts_deepgram, "rodiumai": s.model_tts}[name]
-    key_cache = f"{name}|{model}|{text}"
+    voice_slug = mistral_voice(voice_timbre) if name == "mistral" else ""
+    key_cache = f"{name}|{model}|{voice_slug}|{text}"
     if key_cache in _tts_cache:
         return _tts_cache[key_cache]
     if name == "mistral":
-        audio = await _tts_mistral(base, key, s, text)
+        audio = await _tts_mistral(base, key, s, text, voice_slug)
     elif name == "deepgram":
         audio = await _tts_deepgram(s, text)
     else:

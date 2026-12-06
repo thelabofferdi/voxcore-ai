@@ -79,9 +79,9 @@ export async function sttBlob(blob: Blob, publicSlug?: string): Promise<{ text: 
 }
 
 /** Synthesize text through RodiumAi (/v1/audio/speech). Returns null when unavailable (caller falls back to Web Speech). */
-export async function ttsBlob(text: string, publicSlug?: string): Promise<Blob | null> {
+export async function ttsBlob(text: string, publicSlug?: string, voice?: string): Promise<Blob | null> {
   try {
-    const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) };
+    const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice: voice || undefined }) };
     if (!publicSlug) {
       const token = getStored()?.token;
       if (token) (init.headers as Record<string, string>).Authorization = `Bearer ${token}`;
